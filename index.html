@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v6.6') {
+            if (k !== 'araij-manager-v7.0') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -68,14 +68,8 @@
       }
     } catch(e) {}
 
-    var APPROVED_ACCOUNTS = [
-      { name: "م. وفاء ناصر",  phone: "01040581954", password: "0123",   role: "المدير العام (أدمن)" },
-      { name: "م. وفاء ناصر",  phone: "01002169889", password: "0123",   role: "المدير العام (أدمن)" },
-      { name: "منار ناصر",     phone: "01006825206", password: "010068", role: "مشرف" },
-      { name: "Asmaa Hamed",   phone: "01205726935", password: "01205",  role: "مشرف" },
-      { name: "كريمة",         phone: "01096029369", password: "01096",  role: "مشرف" },
-      { name: "نادية",         phone: "01275820862", password: "01275",  role: "مشرف" }
-    ];
+    // Server-backed authentication (no plaintext credentials in HTML source)
+    var APPROVED_ACCOUNTS = [];
 
     function convertDigits(s) {
       if (!s && s !== 0) return "";
@@ -94,6 +88,7 @@
 
     function handleLogin(e) {
       if (e && e.preventDefault) e.preventDefault();
+      if (typeof window.serverHandleLogin === 'function') return window.serverHandleLogin(e);
       var phoneEl = document.getElementById('loginPhone');
       var passEl  = document.getElementById('loginPassword');
       var errEl   = document.getElementById('loginErrorMsg');
@@ -272,6 +267,7 @@
   <script src="lucide.min.js"></script>
   <script src="chart.min.js"></script>
   <script src="html2pdf.bundle.min.js"></script>
+  <script src="qrcode.min.js"></script>
 
   <style>
     /* 100% Offline Local Cairo Font Definitions */
@@ -767,7 +763,7 @@
         <div class="w-20 h-20 rounded-3xl overflow-hidden bg-white shadow-xl shadow-sky-500/15 mx-auto ring-4 ring-sky-400/20 p-1 flex items-center justify-center">
           <img src="logo.png" alt="سنتر الأرائج التعليمي" class="w-full h-full object-contain">
         </div>
-        <h2 class="text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-sky-600 via-indigo-600 to-teal-600">
+        <h2 id="loginCenterTitle" class="text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-sky-600 via-indigo-600 to-teal-600">
           سنتر الأرائج التعليمي
         </h2>
         <p class="text-xs text-slate-500 font-medium">بوابة الدخول الإدارية والأكاديمية الموحدة</p>
@@ -776,6 +772,7 @@
             <span>🎯</span>
             <span>تجربة النظام التفاعلية (لأصحاب السناتر الجدد)</span>
           </a>
+          <a href="/parent" class="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs transition flex items-center justify-center gap-1.5">👨‍👩‍👦 بوابة استعلام ولي الأمر والطالب (الحضور والدرجات)</a>
           <a href="/?landing=1" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 hover:underline">
             📄 استعراض مميزات النظام وباقات الأسعار للمراكز التعليمية ←
           </a>
@@ -852,12 +849,12 @@
           </div>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 sm:gap-2">
-              <h1 class="text-sm sm:text-lg md:text-xl font-black tracking-tight text-sky-800 truncate" style="color: #0369a1 !important;">
+              <h1 id="headerCenterTitle" class="text-sm sm:text-lg md:text-xl font-black tracking-tight text-sky-800 truncate" style="color: #0369a1 !important;">
                 سنتر الأرائج التعليمي
               </h1>
               <span class="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0">PRO v2</span>
             </div>
-            <p class="text-[11px] text-slate-500 font-medium hidden md:block truncate">لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور</p>
+            <p id="headerCenterSubtitle" class="text-[11px] text-slate-500 font-medium hidden md:block truncate">لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور</p>
           </div>
         </div>
 
@@ -1613,6 +1610,10 @@
                   <i data-lucide="camera" class="w-4 h-4 text-amber-300 animate-pulse"></i>
                   <span>📸 مسح الكشف بكاميرا الموبايل (AI)</span>
                 </button>
+                <button type="button" onclick="openQrScannerModal()" class="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-600/30 active:scale-95 transition-all">
+                  <i data-lucide="qr-code" class="w-4 h-4 text-white"></i>
+                  <span>🎫 مسح كارنيه QR (حضور فوري)</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1655,6 +1656,7 @@
                   <th class="p-3.5 text-center">حصة 6</th>
                   <th class="p-3.5 text-center">حصة 7</th>
                   <th class="p-3.5 text-center">حصة 8</th>
+                  <th class="p-3.5 w-24 text-center">المصروفات</th>
                   <th class="p-3.5 w-20 text-center">النسبة</th>
                 </tr>
               </thead>
@@ -1934,6 +1936,62 @@
       <!-- TAB 5: USER MANAGEMENT (ADMIN ONLY) -->
       <!-- ============================================================ -->
       <section id="tabContent_users_mgmt" class="hidden space-y-6">
+
+        <!-- Dynamic Center Branding & Teachers Configuration (SaaS White-Label Panel) -->
+        <div class="glass-panel p-6 rounded-3xl space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-sky-600/15 text-sky-600 flex items-center justify-center border border-sky-500/30">
+                <i data-lucide="settings" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">إعدادات السنتر والمدرسين (تخصيص الهوية والمواد)</h3>
+                <p class="text-xs text-slate-500">تحكم كامل في اسم السنتر وقائمة المدرسين لكل مادة مع مزامنة فورية على جميع الأجهزة</p>
+              </div>
+            </div>
+            <a href="/parent" target="_blank" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center gap-1.5">
+              <span>👨‍👩‍👦</span>
+              <span>فتح بوابة استعلام ولي الأمر</span>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">اسم السنتر / المركز التعليمي:</label>
+              <input id="settingCenterName" type="text" placeholder="مثال: سنتر الأرائج التعليمي" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">الوصف الفرعي بالهيدر والتقارير:</label>
+              <input id="settingCenterSubtitle" type="text" placeholder="مثال: لإعداد الأوائل • نظام المتابعة والتسجيل" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+            <div>
+              <button type="button" onclick="saveCenterBrandingSettings()" class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-2">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>حفظ اسم وهوية السنتر</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">اختر المادة الدراسية لتعديل مدرسيها:</label>
+                <select id="settingSubjectSelect" onchange="renderSettingTeachersChips()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">إضافة مدرس جديد لهذه المادة:</label>
+                <input id="settingNewTeacherInput" type="text" placeholder="مثال: ا/ محمود حسان" onkeydown="if(event.key==='Enter'){event.preventDefault();addTeacherToSettingSubject();}" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <button type="button" onclick="addTeacherToSettingSubject()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                  <span>إضافة المدرس وحفظ التعديل</span>
+                </button>
+              </div>
+            </div>
+            <div id="settingTeachersChipsContainer" class="flex flex-wrap gap-2 pt-2"></div>
+          </div>
+        </div>
         
         <div class="glass-panel p-6 rounded-3xl space-y-6">
           
@@ -2011,7 +2069,7 @@
     </main>
 
     <footer class="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pb-24 md:pb-6 pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-      <span>© سنتر الأرائج التعليمي • نظام إدارة الطلاب والحضور</span>
+      <span id="footerCenterCopyright">© سنتر الأرائج التعليمي • نظام إدارة الطلاب والحضور</span>
       <a href="/for-teachers" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition-all">
         <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-600"></i>
         <span>للمدرسين: اطلب منصتك الخاصة</span>
@@ -2253,6 +2311,10 @@
           <button id="openReportFromDetailBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5">
             <i data-lucide="file-text" class="w-4 h-4"></i>
             <span>تقرير ولي الأمر</span>
+          </button>
+          <button type="button" onclick="openStudentQrCardModal(activeDetailStudentCode)" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+            <span>🎫 كارنيه QR</span>
           </button>
           <button id="openEditFromDetailBtn" onclick="openEditStudentModalFromDetail()" class="px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 font-bold text-xs flex items-center gap-1.5 border border-amber-500/30">
             <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -3231,6 +3293,93 @@
     </button>
   </nav>
 
+  <!-- MODAL: STUDENT QR ID CARD -->
+  <div id="qrIdCardModal" class="fixed inset-0 z-[110] bg-slate-900/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden text-slate-900">
+      <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">🎫 كارنيه الطالب الذكي (QR ID)</h3>
+        <button type="button" onclick="closeStudentQrCardModal()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 font-bold">✕</button>
+      </div>
+      <div class="p-6">
+        <div id="qrIdCardPrintableArea" class="rounded-2xl border-2 border-sky-600 bg-gradient-to-br from-white via-sky-50/40 to-indigo-50/40 p-5 text-center space-y-3 shadow-sm">
+          <div class="border-b border-sky-200 pb-2">
+            <div id="qrCardCenterName" class="text-base font-black text-sky-800">سنتر الأرائج التعليمي</div>
+            <div class="text-[10px] font-bold text-slate-500">بطاقة حضور الطالب الإلكترونية المعتمدة</div>
+          </div>
+          <div id="qrCardSvgBox" class="w-40 h-40 mx-auto bg-white p-2 rounded-2xl border border-slate-200 flex items-center justify-center shadow-inner"></div>
+          <div>
+            <div id="qrCardStudentName" class="text-lg font-black text-slate-900">—</div>
+            <div class="flex items-center justify-center gap-2 mt-1">
+              <span id="qrCardStudentCode" class="px-3 py-0.5 rounded-lg bg-sky-600 text-white font-mono font-black text-xs">#0000</span>
+              <span id="qrCardStudentGrade" class="px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 font-extrabold text-xs">ث1</span>
+            </div>
+          </div>
+          <div id="qrCardSubjectsList" class="text-[11px] font-bold text-slate-600 pt-2 border-t border-slate-200"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+        <button type="button" onclick="printStudentQrIdCard()" class="flex-1 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md">🖨️ طباعة الكارنيه</button>
+        <button type="button" onclick="closeStudentQrCardModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LIVE QR / BARCODE ATTENDANCE SCANNER -->
+  <div id="qrScannerModal" class="fixed inset-0 z-[110] bg-slate-900/85 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative w-full max-w-lg bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden text-slate-900 my-auto">
+      <div class="px-5 py-4 bg-gradient-to-r from-amber-500 to-orange-600 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-black text-white" style="color:#fff !important;">📲 الماسح السريع لكارنيهات الطلاب (QR / Barcode)</h3>
+          <p class="text-[11px] text-amber-100 font-bold" style="color:#fef3c7 !important;">رصد الحضور الفوري + كشف سداد المصروفات الشهرية تلقائياً</p>
+        </div>
+        <button type="button" onclick="closeQrScannerModal()" class="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-white font-black text-xs" style="color:#fff !important;">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">المادة:</label>
+            <select id="qrScanSubjectSelect" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 font-bold text-xs bg-white text-slate-900"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">الشهر:</label>
+            <select id="qrScanMonthSelect" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 font-bold text-xs bg-white text-slate-900"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">الحصة:</label>
+            <select id="qrScanSessionSelect" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 font-bold text-xs bg-white text-slate-900">
+              <option value="0">حصة 1</option>
+              <option value="1">حصة 2</option>
+              <option value="2">حصة 3</option>
+              <option value="3">حصة 4</option>
+              <option value="4">حصة 5</option>
+              <option value="5">حصة 6</option>
+              <option value="6">حصة 7</option>
+              <option value="7">حصة 8</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Camera Preview -->
+        <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border border-slate-300">
+          <video id="qrScannerVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+          <div id="qrScannerPlaceholder" class="text-center p-4 space-y-2">
+            <div class="text-xs font-bold text-slate-300" style="color:#cbd5e1 !important;">وجّه كاميرا الهاتف أو جهاز الباركود نحو كارنيه الطالب</div>
+            <button type="button" onclick="startQrCameraStream()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow">📷 تشغيل الكاميرا للمسح</button>
+          </div>
+        </div>
+
+        <!-- Instant Manual / USB Scanner Input -->
+        <form onsubmit="event.preventDefault(); submitManualQrCodeScan();" class="flex items-center gap-2">
+          <input id="qrManualCodeInput" type="text" placeholder="أو اكتب كود الطالب / امسح بمسدس الباركود ثم Enter..." class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">تسجيل ✓</button>
+        </form>
+
+        <!-- Scan Feedback Result -->
+        <div id="qrScanFeedbackBox" class="hidden rounded-2xl border p-4 text-xs space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-20 md:bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-2 bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-xl border border-emerald-400/30 text-xs font-bold">
     <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -3238,15 +3387,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261126_v66"></script>
-  <script src="app.js?v=20261126_v66"></script>
+  <script src="data.js?v=20261129_v70"></script>
+  <script src="app.js?v=20261129_v70"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Auto-Update
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261102_v54')
+        navigator.serviceWorker.register('./sw.js?v=20261129_v70')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

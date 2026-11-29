@@ -59,7 +59,8 @@ function buildDemoSandboxStudents() {
             'شهر 10 (أكتوبر)': oct,
             'شهر 11 (نوفمبر)': nov,
             'شهر 1': [...oct]
-          }
+          },
+          paidMonths: (i % 3 === 2) ? { 'شهر 10 (أكتوبر)': 'paid' } : { 'شهر 10 (أكتوبر)': 'paid', 'شهر 11 (نوفمبر)': 'paid' }
         };
       });
 
@@ -118,7 +119,7 @@ const SUBJECTS = {
   "ث3": ["عربي", "انجليزي", "تاريخ", "جغرافيا", "كيمياء", "فزياء", "احياء", "رياضة", "احصاء", "فرنساوي"]
 };
 
-const TEACHERS = {
+let TEACHERS = {
   "عربي":        ["ا/ احمد عبد القادر", "ا/ سيد عبد العاطي"],
   "كيمياء":      ["ا/ احمد سعيد", "ا/ محمد صلاح"],
   "فزياء":       ["ا/ محمد الجوهري", "ا/ عمر عبد الفضيل", "ا/ محمد مختار"],
@@ -136,6 +137,20 @@ const TEACHERS = {
   "علم نفس":     [],
   "ادارة اعمال": []
 };
+
+window.CENTER_SETTINGS = {
+  centerName: 'سنتر الأرائج التعليمي',
+  centerSubtitle: 'لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور'
+};
+
+const CUSTOM_TEACHERS_CLIENT = new Set();
+function rebuildCustomTeachersClientSet() {
+  CUSTOM_TEACHERS_CLIENT.clear();
+  Object.values(TEACHERS || {}).forEach(arr => {
+    if (Array.isArray(arr)) arr.forEach(t => { if (t && String(t).trim()) CUSTOM_TEACHERS_CLIENT.add(String(t).trim()); });
+  });
+}
+rebuildCustomTeachersClientSet();
 
 
 
@@ -348,6 +363,8 @@ function cleanTeacherName(rawTeacher, rawSubj) {
   t = t.replace(/^م\s*[\/.-]\s*/, 'م/ ');
   t = t.replace(/^د\s*[\/.-]\s*/, 'د/ ');
   t = t.replace(/\s+/g, ' ').trim();
+
+  if (CUSTOM_TEACHERS_CLIENT.has(t)) return t;
 
   // Canonical mapping for known teachers
   if (/مص[طت]?ف[يى].*صابر|مص[طت]?ف[يى]|صابر/i.test(t)) return 'ا/ مصطفي صابر';
@@ -1038,6 +1055,8 @@ document.addEventListener('DOMContentLoaded', () => {
   try { renderAttendanceMatrix(); } catch (e) {}
   try { generateSelectedPdfReport(); } catch (e) {}
   try { updateSheetsStatusIndicator(); } catch (e) {}
+  try { initCenterSettingsPanel(); } catch (e) {}
+  try { fetchAndApplyCenterSettings(); } catch (e) {}
   try { initLiveRailwaySync(); } catch (e) {}
   
   // Instant fetch from Railway Central Server on startup (< 300ms)
@@ -1294,46 +1313,17 @@ function switchTab(tabId, pushToHistory = true) {
 }
 
 // ====================================================
-// 6. AUTHENTICATION & USERS (PHONE: 01002169889, PASS: 0123)
+// 6. AUTHENTICATION & USERS (SERVER-BACKED)
 // ====================================================
 
+// Server-backed accounts (passwords stored securely in PostgreSQL / SQLite on server)
 const INITIAL_USERS = [
-  {
-    name: "م. وفاء ناصر",
-    phone: "01040581954",
-    password: "0123",
-    role: "المدير العام (أدمن)"
-  },
-  {
-    name: "م. وفاء ناصر",
-    phone: "01002169889",
-    password: "0123",
-    role: "المدير العام (أدمن)"
-  },
-  {
-    name: "منار ناصر",
-    phone: "01006825206",
-    password: "010068",
-    role: "مشرف"
-  },
-  {
-    name: "Asmaa Hamed",
-    phone: "01205726935",
-    password: "01205",
-    role: "مشرف"
-  },
-  {
-    name: "كريمة",
-    phone: "01096029369",
-    password: "01096",
-    role: "مشرف"
-  },
-  {
-    name: "نادية",
-    phone: "01275820862",
-    password: "01275",
-    role: "مشرف"
-  }
+  { name: "م. وفاء ناصر", phone: "01040581954", role: "المدير العام (أدمن)" },
+  { name: "م. وفاء ناصر", phone: "01002169889", role: "المدير العام (أدمن)" },
+  { name: "منار ناصر",    phone: "01006825206", role: "مشرف" },
+  { name: "Asmaa Hamed",  phone: "01205726935", role: "مشرف" },
+  { name: "كريمة",        phone: "01096029369", role: "مشرف" },
+  { name: "نادية",        phone: "01275820862", role: "مشرف" }
 ];
 
 const DEFAULT_ADMIN = INITIAL_USERS[0];
@@ -1497,130 +1487,139 @@ function applyRolePermissions() {
   }
 }
 
-function handleLogin(e) {
+async function sha256HexClient(str) {
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) {}
+  // Simple deterministic fallback if WebCrypto unavailable on non-HTTPS LAN
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 'fnv_' + (h >>> 0).toString(16);
+}
+
+function finalizeAuthenticatedSession(userObj, authToken) {
+  currentUser = { name: userObj.name, phone: userObj.phone, role: userObj.role };
+  window.currentUser = currentUser;
+  try {
+    localStorage.setItem('araij_session', JSON.stringify(currentUser));
+    if (authToken) localStorage.setItem('araij_auth_token', authToken);
+  } catch (e) {}
+
+  const loginScreen = document.getElementById('loginScreen');
+  if (loginScreen) {
+    loginScreen.style.setProperty('display', 'none', 'important');
+    loginScreen.classList.add('hidden');
+  }
+  const appContainer = document.getElementById('appContainer');
+  if (appContainer) {
+    appContainer.style.removeProperty('display');
+    appContainer.style.display = 'flex';
+    appContainer.classList.remove('hidden');
+  }
+  const uName = document.getElementById('headerUserName');
+  const uRole = document.getElementById('headerUserRole');
+  const errorMsg = document.getElementById('loginErrorMsg');
+  if (uName) uName.textContent = currentUser.name;
+  if (uRole) uRole.textContent = currentUser.role + ' (' + currentUser.phone + ')';
+  if (errorMsg) errorMsg.classList.add('hidden');
+
+  try { applyRolePermissions(); } catch (e) {}
+  try { initData(); } catch (e) {}
+  try { applyFilters(); } catch (e) {}
+  try { updateKPIStats(); } catch (e) {}
+  try { renderAttendanceMatrix(); } catch (e) {}
+  try { fetchLatestStudentsFromCentralServer(true); } catch (e) {}
+  try { if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); } catch (e) {}
+  try { logActivity('تسجيل الدخول', 'تم تسجيل الدخول بواسطة ' + currentUser.name); } catch (e) {}
+  showToast('مرحباً بك ' + currentUser.name + '! تم الدخول بنجاح.');
+}
+
+async function handleLogin(e) {
   if (e) {
     try { e.preventDefault(); } catch (err) {}
   }
-  var phoneEl = document.getElementById('loginPhone');
-  var passEl  = document.getElementById('loginPassword');
-  var errorMsg = document.getElementById('loginErrorMsg');
+  const phoneEl = document.getElementById('loginPhone');
+  const passEl  = document.getElementById('loginPassword');
+  const errorMsg = document.getElementById('loginErrorMsg');
 
-  var rawPhone = phoneEl ? phoneEl.value : '';
-  var rawPass  = passEl  ? passEl.value  : '';
+  const rawPhone = phoneEl ? phoneEl.value : '';
+  const rawPass  = passEl  ? passEl.value  : '';
 
-  var phoneInput = convertArabicDigitsToEnglish(rawPhone);
-  var passInput  = convertArabicDigitsToEnglish(rawPass);
+  const phoneInput = convertArabicDigitsToEnglish(rawPhone);
+  const passInput  = convertArabicDigitsToEnglish(rawPass);
 
-  var cleanPhone = phoneInput.replace(/\D/g, '');
-  var cleanPass  = passInput.trim();
+  const cleanPhone = phoneInput.replace(/\D/g, '');
+  const cleanPass  = passInput.trim();
 
   if (!cleanPass) {
-    if (errorMsg) { 
-      errorMsg.textContent = 'يرجى كتابة كلمة المرور الخاصة بحسابك!'; 
-      errorMsg.classList.remove('hidden'); 
-    }
-    return false;
-  }
-
-  // الحسابات المعتمدة الرسمية + أي مشرفين مضافين من لوحة المستخدمين
-  var ACCOUNTS = [
-    { name: 'م. وفاء ناصر',  phone: '01040581954', password: '0123',   role: 'المدير العام (أدمن)' },
-    { name: 'م. وفاء ناصر',  phone: '01002169889', password: '0123',   role: 'المدير العام (أدمن)' },
-    { name: 'منار ناصر',     phone: '01006825206', password: '010068', role: 'مشرف' },
-    { name: 'Asmaa Hamed',   phone: '01205726935', password: '01205',  role: 'مشرف' },
-    { name: 'كريمة',         phone: '01096029369', password: '01096',  role: 'مشرف' },
-    { name: 'نادية',         phone: '01275820862', password: '01275',  role: 'مشرف' }
-  ];
-  try {
-    var dynamicUsers = getStoredUsers();
-    if (Array.isArray(dynamicUsers)) {
-      dynamicUsers.forEach(function (du) {
-        if (du && du.phone && du.password && !ACCOUNTS.some(function (a) { return a.phone === du.phone && a.password === du.password; })) {
-          ACCOUNTS.push(du);
-        }
-      });
-    }
-  } catch (e) {}
-
-  var found = null;
-
-  // 1. المطابقة بالباسورد والرقم
-  for (var i = 0; i < ACCOUNTS.length; i++) {
-    var acc = ACCOUNTS[i];
-    var accPhone = acc.phone.replace(/\D/g, '');
-    if (acc.password.trim() !== cleanPass) continue;
-
-    if (cleanPhone.length === 0) {
-      found = acc;
-      break;
-    }
-
-    var minLen = Math.min(cleanPhone.length, 8);
-    var pMatch = (accPhone === cleanPhone) ||
-                 (accPhone.slice(-minLen) === cleanPhone.slice(-minLen)) ||
-                 (cleanPhone.slice(-minLen) === accPhone.slice(-minLen));
-    if (pMatch) {
-      found = acc;
-      break;
-    }
-  }
-
-  // 2. إذا كتب الباسورد فقط
-  if (!found) {
-    var matchingByPass = ACCOUNTS.filter(function(a) { return a.password.trim() === cleanPass; });
-    if (matchingByPass.length === 1) {
-      found = matchingByPass[0];
-    } else if (matchingByPass.length > 1) {
-      if (cleanPhone.length > 0) {
-        found = matchingByPass.find(function(a) { 
-          var ap = a.phone.replace(/\D/g, '');
-          return ap.slice(-6) === cleanPhone.slice(-6); 
-        }) || matchingByPass[0];
-      } else {
-        found = matchingByPass[0];
-      }
-    }
-  }
-
-  if (found) {
-    currentUser = { name: found.name, phone: found.phone, role: found.role };
-    try { localStorage.setItem('araij_session', JSON.stringify(currentUser)); } catch (e) {}
-
-    var loginScreen = document.getElementById('loginScreen');
-    if (loginScreen) {
-      loginScreen.style.setProperty('display', 'none', 'important');
-      loginScreen.classList.add('hidden');
-    }
-
-    var appContainer = document.getElementById('appContainer');
-    if (appContainer) {
-      appContainer.style.removeProperty('display');
-      appContainer.style.display = 'flex';
-      appContainer.classList.remove('hidden');
-    }
-
-    var uName = document.getElementById('headerUserName');
-    var uRole = document.getElementById('headerUserRole');
-    if (uName) uName.textContent = currentUser.name;
-    if (uRole) uRole.textContent = currentUser.role + ' (' + currentUser.phone + ')';
-    if (errorMsg) errorMsg.classList.add('hidden');
-
-    try { applyRolePermissions(); } catch (e) {}
-    try { initData(); } catch (e) {}
-    try { applyFilters(); } catch (e) {}
-    try { updateKPIStats(); } catch (e) {}
-    try { if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); } catch (e) {}
-    try { logActivity('تسجيل الدخول', 'تم تسجيل الدخول بواسطة ' + currentUser.name); } catch (e) {}
-    showToast('مرحباً بك ' + currentUser.name + '! تم الدخول بنجاح.');
-    return false;
-  } else {
     if (errorMsg) {
-      errorMsg.textContent = 'رقم الموبايل أو كلمة المرور غير صحيحة. يرجى التأكد من البيانات.';
+      errorMsg.textContent = 'يرجى كتابة كلمة المرور الخاصة بحسابك!';
+      errorMsg.classList.remove('hidden');
+    }
+    return false;
+  }
+
+  if (window.IS_DEMO_MODE) {
+    finalizeAuthenticatedSession({ name: 'مدير السنتر (نسخة تجريبية)', phone: '01000000000', role: 'المدير العام (أدمن)' }, 'demo');
+    return false;
+  }
+
+  const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+  try {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: cleanPhone, password: cleanPass })
+    });
+    const data = await res.json();
+    if (res.ok && data && data.status === 'success' && data.user) {
+      // Cache SHA-256 digest for offline PWA login resilience
+      try {
+        const passDigest = await sha256HexClient('araij_salt_' + cleanPass);
+        const cache = JSON.parse(localStorage.getItem('araij_offline_auth_cache') || '[]');
+        const filtered = Array.isArray(cache) ? cache.filter(x => x.phone !== data.user.phone) : [];
+        filtered.push({ phone: data.user.phone, passDigest, user: data.user });
+        localStorage.setItem('araij_offline_auth_cache', JSON.stringify(filtered));
+      } catch (ce) {}
+      finalizeAuthenticatedSession(data.user, data.token);
+      return false;
+    } else {
+      if (errorMsg) {
+        errorMsg.textContent = (data && data.message) || 'رقم الموبايل أو كلمة المرور غير صحيحة. يرجى التأكد من البيانات.';
+        errorMsg.classList.remove('hidden');
+      }
+      return false;
+    }
+  } catch (netErr) {
+    // Offline fallback using previously verified SHA-256 digest cache
+    try {
+      const passDigest = await sha256HexClient('araij_salt_' + cleanPass);
+      const cache = JSON.parse(localStorage.getItem('araij_offline_auth_cache') || '[]');
+      const match = Array.isArray(cache) && cache.find(item => {
+        if (item.passDigest !== passDigest) return false;
+        if (!cleanPhone) return true;
+        const ap = String(item.phone || '').replace(/\D/g, '');
+        return ap === cleanPhone || ap.endsWith(cleanPhone.slice(-6));
+      });
+      if (match && match.user) {
+        finalizeAuthenticatedSession(match.user, null);
+        return false;
+      }
+    } catch (oe) {}
+    if (errorMsg) {
+      errorMsg.textContent = 'تعذر الاتصال بالسيرفر للتحقق من الحساب. يرجى التأكد من الاتصال بالإنترنت.';
       errorMsg.classList.remove('hidden');
     }
     return false;
   }
 }
+window.serverHandleLogin = handleLogin;
 window.handleLogin = handleLogin;
 window._doLogin = handleLogin;
 
@@ -1779,53 +1778,101 @@ function closeAddUserModal() {
   updateBackButtonUI();
 }
 
-function handleSaveNewUser(e) {
+let _cachedServerUsers = null;
+
+async function handleSaveNewUser(e) {
   if (e) e.preventDefault();
   const name = document.getElementById('newUserName')?.value.trim();
-  const phone = document.getElementById('newUserPhone')?.value.trim();
-  const password = document.getElementById('newUserPassword')?.value.trim();
-  const role = document.getElementById('newUserRole')?.value;
+  const phone = convertArabicDigitsToEnglish(document.getElementById('newUserPhone')?.value || '').replace(/\D/g, '');
+  const password = convertArabicDigitsToEnglish(document.getElementById('newUserPassword')?.value || '').trim();
+  const role = document.getElementById('newUserRole')?.value || 'مشرف';
 
   if (!name || !phone || !password) return;
 
-  const users = getStoredUsers();
-  if (users.find(u => u.phone === phone)) {
-    alert('رقم الموبايل مسجل لمستخدم آخر بالفعل!');
+  if (window.IS_DEMO_MODE) {
+    if (!Array.isArray(_cachedServerUsers)) _cachedServerUsers = [...INITIAL_USERS];
+    _cachedServerUsers.push({ name, phone, role });
+    closeAddUserModal();
+    renderUsersList(false);
+    showToast(`(وضع تجريبي) تمت إضافة المستخدم (${name})!`);
     return;
   }
 
-  users.push({ name, phone, password, role });
-  localStorage.setItem('araij_users', JSON.stringify(users));
-  closeAddUserModal();
-  renderUsersList();
-  showToast(`تمت إضافة المستخدم (${name}) بنجاح!`);
+  try {
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+    const res = await fetch(`${baseUrl}/api/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone, password, role })
+    });
+    const data = await res.json();
+    if (!res.ok || data.status !== 'success') {
+      alert((data && data.message) || 'تعذر حفظ المستخدم على السيرفر.');
+      return;
+    }
+    closeAddUserModal();
+    await renderUsersList(true);
+    logActivity('إضافة مستخدم نظام', `إضافة حساب (${role}) باسم "${name}" (${phone})`);
+    showToast(`✅ تمت إضافة المستخدم (${name}) ومزامنته على السيرفر بنجاح!`);
+  } catch (err) {
+    alert('تعذر الاتصال بالسيرفر لحفظ المستخدم الجديد.');
+  }
 }
 
-function deleteUser(phone) {
-  if (phone === DEFAULT_ADMIN.phone) {
-    alert('لا يمكن حذف حساب الأدمن الرئيسي!');
+async function deleteUser(phone) {
+  if (phone === '01040581954' || phone === '01002169889') {
+    alert('لا يمكن حذف حساب المدير العام الأساسي!');
     return;
   }
-  if (confirm('هل أنت متأكد من حذف هذا المستخدم؟')) {
-    let users = getStoredUsers().filter(u => u.phone !== phone);
-    localStorage.setItem('araij_users', JSON.stringify(users));
-    renderUsersList();
-    showToast('تم حذف المستخدم بنجاح');
+  if (!confirm('هل أنت متأكد من حذف هذا المستخدم من جميع الأجهزة؟')) return;
+
+  if (window.IS_DEMO_MODE) {
+    _cachedServerUsers = (_cachedServerUsers || INITIAL_USERS).filter(u => u.phone !== phone);
+    renderUsersList(false);
+    showToast('(وضع تجريبي) تم حذف المستخدم');
+    return;
+  }
+
+  try {
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+    const res = await fetch(`${baseUrl}/api/users/${encodeURIComponent(phone)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok || data.status !== 'success') {
+      alert((data && data.message) || 'تعذر حذف المستخدم');
+      return;
+    }
+    await renderUsersList(true);
+    logActivity('حذف مستخدم نظام', `حذف حساب المشرف صاحب الرقم (${phone})`);
+    showToast('تم حذف المستخدم من السيرفر بنجاح');
+  } catch (err) {
+    alert('تعذر الاتصال بالسيرفر لحذف المستخدم.');
   }
 }
 
-function renderUsersList() {
+async function renderUsersList(forceFetch = true) {
   const tbody = document.getElementById('usersListTableBody');
   if (!tbody) return;
-  const users = getStoredUsers();
+
+  if (!window.IS_DEMO_MODE && (forceFetch || !_cachedServerUsers)) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/users`);
+      const data = await res.json();
+      if (data && data.status === 'success' && Array.isArray(data.users)) {
+        _cachedServerUsers = data.users;
+      }
+    } catch (e) {}
+  }
+
+  const users = Array.isArray(_cachedServerUsers) && _cachedServerUsers.length > 0 ? _cachedServerUsers : INITIAL_USERS;
   tbody.innerHTML = users.map(u => `
     <tr class="hover:bg-slate-50 border-b border-slate-200/60">
       <td class="p-3.5 font-bold text-slate-900">${u.name}</td>
       <td class="p-3.5 font-mono font-bold text-emerald-700">${u.phone}</td>
-      <td class="p-3.5 font-mono text-amber-700">••••</td>
+      <td class="p-3.5 font-mono text-amber-700">••••••</td>
       <td class="p-3.5 font-bold text-sky-700">${u.role}</td>
       <td class="p-3.5 text-center">
-        ${u.phone !== DEFAULT_ADMIN.phone ? `
+        ${(u.phone !== '01040581954' && u.phone !== '01002169889') ? `
           <button onclick="deleteUser('${u.phone}')" class="p-1.5 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-200" title="حذف">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
@@ -1835,6 +1882,173 @@ function renderUsersList() {
   `).join('');
   initIcons();
 }
+
+// ====================================================
+// 6.5 DYNAMIC CENTER BRANDING & TEACHERS CONFIGURATION
+// ====================================================
+
+function applyIncomingCenterSettings(settings) {
+  if (!settings || typeof settings !== 'object') return;
+  if (settings.centerName && !window.IS_DEMO_MODE) {
+    window.CENTER_SETTINGS.centerName = String(settings.centerName).trim();
+  }
+  if (settings.centerSubtitle && !window.IS_DEMO_MODE) {
+    window.CENTER_SETTINGS.centerSubtitle = String(settings.centerSubtitle).trim();
+  }
+  if (settings.teachersMap && typeof settings.teachersMap === 'object' && Object.keys(settings.teachersMap).length > 0) {
+    TEACHERS = { ...TEACHERS, ...settings.teachersMap };
+    rebuildCustomTeachersClientSet();
+  }
+
+  if (!window.IS_DEMO_MODE) {
+    const cName = window.CENTER_SETTINGS.centerName;
+    const cSub = window.CENTER_SETTINGS.centerSubtitle;
+    const loginT = document.getElementById('loginCenterTitle');
+    const headT = document.getElementById('headerCenterTitle');
+    const headS = document.getElementById('headerCenterSubtitle');
+    const footC = document.getElementById('footerCenterCopyright');
+    if (loginT && cName) loginT.textContent = cName;
+    if (headT && cName) headT.textContent = cName;
+    if (headS && cSub) headS.textContent = cSub;
+    if (footC && cName) footC.textContent = `© ${cName} • نظام إدارة الطلاب والحضور`;
+    try { document.title = `${cName} | منظومة الإدارة الذكية المتكاملة`; } catch (e) {}
+  }
+
+  const nameIn = document.getElementById('settingCenterName');
+  const subIn = document.getElementById('settingCenterSubtitle');
+  if (nameIn && document.activeElement !== nameIn) nameIn.value = window.CENTER_SETTINGS.centerName || '';
+  if (subIn && document.activeElement !== subIn) subIn.value = window.CENTER_SETTINGS.centerSubtitle || '';
+
+  try { initCenterSettingsPanel(); } catch (e) {}
+  try { renderSettingTeachersChips(); } catch (e) {}
+  try { initMatrixSelects(); } catch (e) {}
+  try { initPdfReportSelects(); } catch (e) {}
+}
+
+async function fetchAndApplyCenterSettings() {
+  if (window.IS_DEMO_MODE) {
+    initCenterSettingsPanel();
+    return;
+  }
+  try {
+    const cached = localStorage.getItem('araij_center_settings_cache');
+    if (cached) applyIncomingCenterSettings(JSON.parse(cached));
+  } catch (e) {}
+
+  try {
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+    const res = await fetch(`${baseUrl}/api/settings`);
+    const data = await res.json();
+    if (data && data.status === 'success' && data.settings) {
+      localStorage.setItem('araij_center_settings_cache', JSON.stringify(data.settings));
+      applyIncomingCenterSettings(data.settings);
+    }
+  } catch (e) {}
+}
+
+function initCenterSettingsPanel() {
+  const sel = document.getElementById('settingSubjectSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  const allSubs = Object.keys(TEACHERS || {});
+  sel.innerHTML = allSubs.map(s => `<option value="${s}">${s} (${(TEACHERS[s] || []).length} مدرس)</option>`).join('');
+  if (prev && allSubs.includes(prev)) sel.value = prev;
+  const nameIn = document.getElementById('settingCenterName');
+  const subIn = document.getElementById('settingCenterSubtitle');
+  if (nameIn && !nameIn.value) nameIn.value = window.CENTER_SETTINGS.centerName || '';
+  if (subIn && !subIn.value) subIn.value = window.CENTER_SETTINGS.centerSubtitle || '';
+  renderSettingTeachersChips();
+}
+
+function renderSettingTeachersChips() {
+  const sel = document.getElementById('settingSubjectSelect');
+  const box = document.getElementById('settingTeachersChipsContainer');
+  if (!sel || !box) return;
+  const subj = sel.value;
+  const list = Array.isArray(TEACHERS[subj]) ? TEACHERS[subj] : [];
+  if (list.length === 0) {
+    box.innerHTML = `<span class="text-xs text-slate-400 font-semibold">لا يوجد مدرسون مسجلون لمادة (${subj}) حالياً. أضف أول مدرس من الحقل أعلاه.</span>`;
+    return;
+  }
+  box.innerHTML = list.map((t, idx) => `
+    <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-extrabold">
+      <span>👨‍🏫 ${t}</span>
+      <button type="button" onclick="removeTeacherFromSettingSubject('${subj}', ${idx})" class="w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 font-black flex items-center justify-center leading-none" title="حذف المدرس من القائمة">×</button>
+    </span>
+  `).join('');
+}
+
+async function persistSettingsPayload(payloadObj, successMsg) {
+  if (window.IS_DEMO_MODE) {
+    applyIncomingCenterSettings(payloadObj);
+    showToast(`(وضع تجريبي) ${successMsg}`);
+    return;
+  }
+  try {
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+    const res = await fetch(`${baseUrl}/api/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadObj)
+    });
+    const data = await res.json();
+    if (res.ok && data && data.status === 'success') {
+      localStorage.setItem('araij_center_settings_cache', JSON.stringify(data.settings));
+      applyIncomingCenterSettings(data.settings);
+      logActivity('تحديث إعدادات السنتر', successMsg);
+      showToast(`✅ ${successMsg}`);
+    } else {
+      alert((data && data.message) || 'تعذر حفظ الإعدادات');
+    }
+  } catch (err) {
+    alert('تعذر الاتصال بالسيرفر لحفظ الإعدادات.');
+  }
+}
+
+function saveCenterBrandingSettings() {
+  const centerName = (document.getElementById('settingCenterName')?.value || '').trim();
+  const centerSubtitle = (document.getElementById('settingCenterSubtitle')?.value || '').trim();
+  if (!centerName) {
+    alert('يرجى كتابة اسم السنتر');
+    return;
+  }
+  persistSettingsPayload({ centerName, centerSubtitle }, `تم تحديث هوية السنتر إلى "${centerName}"`);
+}
+
+function addTeacherToSettingSubject() {
+  const subj = document.getElementById('settingSubjectSelect')?.value;
+  const input = document.getElementById('settingNewTeacherInput');
+  let rawT = (input?.value || '').trim();
+  if (!subj || !rawT) {
+    alert('يرجى كتابة اسم المدرس أولاً');
+    return;
+  }
+  if (!/^(ا\/|أ\/|م\/|د\/)/.test(rawT)) {
+    rawT = 'ا/ ' + rawT.replace(/^(استاذ|أستاذ|مستر)\s+/i, '');
+  }
+  const nextMap = JSON.parse(JSON.stringify(TEACHERS));
+  if (!Array.isArray(nextMap[subj])) nextMap[subj] = [];
+  if (!nextMap[subj].includes(rawT)) {
+    nextMap[subj].push(rawT);
+  }
+  if (input) input.value = '';
+  persistSettingsPayload({ teachersMap: nextMap }, `تمت إضافة "${rawT}" لمادة ${subj}`);
+}
+
+function removeTeacherFromSettingSubject(subj, idx) {
+  const list = TEACHERS[subj] || [];
+  const tName = list[idx];
+  if (!tName) return;
+  if (!confirm(`هل تريد إزالة (${tName}) من قائمة اختيارات مادة (${subj})؟\nملاحظة: بيانات الطلاب المسجلين مسبقاً لن تُحذف.`)) return;
+  const nextMap = JSON.parse(JSON.stringify(TEACHERS));
+  nextMap[subj] = (nextMap[subj] || []).filter((_, i) => i !== idx);
+  persistSettingsPayload({ teachersMap: nextMap }, `تمت إزالة "${tName}" من قائمة ${subj}`);
+}
+
+window.saveCenterBrandingSettings = saveCenterBrandingSettings;
+window.addTeacherToSettingSubject = addTeacherToSettingSubject;
+window.removeTeacherFromSettingSubject = removeTeacherFromSettingSubject;
+window.renderSettingTeachersChips = renderSettingTeachersChips;
 
 // ====================================================
 // 7. REAL DATA PROCESSING & EXACT METRICS
@@ -1902,7 +2116,8 @@ function mergeStudentClientDeep(existingSt, incomingSt, honorSubjectRemoval = fa
         mergedSubs[canon] = {
           teacher: cleanTeacherName(inSub.teacher, canon),
           sessions: Array.isArray(inSub.sessions) ? [...inSub.sessions] : ["", "", "", "", "", "", "", ""],
-          months
+          months,
+          paidMonths: (inSub.paidMonths && typeof inSub.paidMonths === 'object') ? { ...inSub.paidMonths } : {}
         };
       } else {
         const finalTeacher = cleanTeacherName(inSub.teacher || exSub.teacher, canon);
@@ -1945,10 +2160,23 @@ function mergeStudentClientDeep(existingSt, incomingSt, honorSubjectRemoval = fa
           });
         }
 
+        const paidMonths = { ...(exSub.paidMonths || {}) };
+        if (inSub.paidMonths && typeof inSub.paidMonths === 'object') {
+          Object.keys(inSub.paidMonths).forEach(pm => {
+            const normM = normalizeMonthKey(pm) || pm;
+            if (!inSub.paidMonths[pm] || inSub.paidMonths[pm] === 'unpaid') {
+              delete paidMonths[normM];
+            } else {
+              paidMonths[normM] = String(inSub.paidMonths[pm]);
+            }
+          });
+        }
+
         mergedSubs[canon] = {
           teacher: finalTeacher,
           sessions,
-          months
+          months,
+          paidMonths
         };
       }
     });
@@ -2712,13 +2940,18 @@ function renderAttendanceMatrix() {
   }
 
   if (students.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="13" class="p-8 text-center text-slate-400">لا يوجد طلاب مطابقين للبحث والفلاتر المحددة.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-slate-400">لا يوجد طلاب مطابقين للبحث والفلاتر المحددة.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = students.map((st, idx) => {
-    const subData = (st.academicSubjects && st.academicSubjects[subject]) || {};
+    const subData = getEnrolledSubjectData(st.academicSubjects, subject) || (st.academicSubjects && st.academicSubjects[subject]) || {};
     const sessions = getStudentSubjectMonthSessions(st, subject, currentActiveMonth);
+    const isPaidMonth = Boolean(subData.paidMonths && subData.paidMonths[currentActiveMonth] === 'paid');
+    const payBtnCls = isPaidMonth
+      ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300'
+      : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300';
+    const payBtnTxt = isPaidMonth ? '💰 خالص ✓' : '⏳ لم يُسدد';
 
     return `
       <tr class="hover:bg-slate-50 transition-colors">
@@ -2748,6 +2981,11 @@ function renderAttendanceMatrix() {
             </td>
           `;
         }).join('')}
+        <td class="p-1.5 text-center">
+          <button type="button" onclick="toggleStudentMonthPayment('${st.code}', '${subject}', '${currentActiveMonth}', false)" class="px-2 py-1 rounded-lg border text-[10px] font-extrabold whitespace-nowrap transition-all active:scale-95 ${payBtnCls}" title="انقر لتبديل حالة سداد مصروفات (${currentActiveMonth})">
+            ${payBtnTxt}
+          </button>
+        </td>
         <td class="p-3 text-center font-bold text-teal-300 font-mono">${st._metrics.attendanceRate}%</td>
       </tr>
     `;
@@ -2849,7 +3087,12 @@ function openStudentDetailModal(code, pushToHistory = true) {
                 <h5 class="text-xs font-bold text-sky-300">${subName}</h5>
                 <span class="text-[11px] text-slate-400">المدرس: ${cleanTeacherName(sub.teacher, subName)}</span>
               </div>
-              <span class="text-[10px] text-emerald-400 font-bold">${activeDetailMonth} 👆</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="toggleStudentMonthPayment('${student.code}', '${subName}', '${activeDetailMonth}', true)" class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition ${sub.paidMonths && sub.paidMonths[activeDetailMonth] === 'paid' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-50 text-amber-800 border-amber-300'}">
+                  ${sub.paidMonths && sub.paidMonths[activeDetailMonth] === 'paid' ? '💰 خالص الشهر ✓' : '⏳ تسجيل السداد'}
+                </button>
+                <span class="text-[10px] text-emerald-400 font-bold">${activeDetailMonth} 👆</span>
+              </div>
             </div>
 
             <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
@@ -4238,6 +4481,10 @@ function initLiveRailwaySync() {
         }
         if (msg.type === 'DATA_UPDATE') {
           handleIncomingLiveUpdate(msg);
+        } else if (msg.type === 'SETTINGS_UPDATE' && msg.settings) {
+          applyIncomingCenterSettings(msg.settings);
+        } else if (msg.type === 'USERS_UPDATE') {
+          renderUsersList(true);
         }
       } catch (err) {
         console.warn('[Railway Live Sync] Parse error:', err);
@@ -8981,6 +9228,359 @@ function printAnalyticsReport() {
   printWindow.document.close();
 }
 window.printAnalyticsReport = printAnalyticsReport;
+
+// ====================================================
+// 19. MONTHLY TUITION TRACKING, STUDENT QR CARD & LIVE QR SCANNER
+// ====================================================
+
+async function toggleStudentMonthPayment(code, subject, month, reopenDetail = false, refreshQrFeedback = false) {
+  const st = allStudents.find(s => String(s.code).trim() === String(code).trim());
+  if (!st || !st.academicSubjects) return;
+
+  const canon = canonicalSubjectName(subject) || subject;
+  const subKey = st.academicSubjects[canon] ? canon : (st.academicSubjects[subject] ? subject : canon);
+  const subObj = st.academicSubjects[subKey];
+  if (!subObj) {
+    showToast('⚠️ الطالب غير مسجل في هذه المادة');
+    return;
+  }
+
+  const normMonth = normalizeMonthKey(month) || month || currentActiveMonth;
+  if (!subObj.paidMonths || typeof subObj.paidMonths !== 'object') subObj.paidMonths = {};
+
+  const wasPaid = subObj.paidMonths[normMonth] === 'paid';
+  const nextStatus = wasPaid ? 'unpaid' : 'paid';
+  if (nextStatus === 'paid') {
+    subObj.paidMonths[normMonth] = 'paid';
+  } else {
+    delete subObj.paidMonths[normMonth];
+  }
+
+  saveStudentOverride(st, true);
+  renderAttendanceMatrix();
+  if (reopenDetail && activeDetailStudentCode === String(code)) {
+    openStudentDetailModal(code, false);
+  }
+  if (refreshQrFeedback) {
+    renderQrScanFeedbackCard(st, subKey, normMonth, Number(document.getElementById('qrScanSessionSelect')?.value || 0), true);
+  }
+
+  showToast(nextStatus === 'paid'
+    ? `💰 تم تسجيل سداد مصروفات (${subKey} - ${normMonth}) للطالب ${st.name}`
+    : `⏳ تم إلغاء سداد مصروفات (${subKey} - ${normMonth}) للطالب ${st.name}`);
+
+  if (!window.IS_DEMO_MODE) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+      await fetch(`${baseUrl}/api/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: st.code,
+          subject: subKey,
+          month: normMonth,
+          status: nextStatus,
+          byUser: currentUser ? currentUser.name : 'مشرف',
+          clientId: window.ARAIJ_CLIENT_ID || ''
+        })
+      });
+    } catch (e) {
+      // Fallback via standard student sync queue if offline
+      sendToRailwayServer('update_student', { student: st });
+    }
+  }
+}
+window.toggleStudentMonthPayment = toggleStudentMonthPayment;
+
+function buildQrSvgMarkup(payloadText, cellSize = 4) {
+  if (typeof window.qrcode === 'function') {
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(String(payloadText));
+      qr.make();
+      return qr.createSvgTag({ cellSize, margin: 2, scalable: true });
+    } catch (e) {
+      console.warn('[QR] Generator error:', e);
+    }
+  }
+  return `<div class="font-mono font-black text-sm p-4">${payloadText}</div>`;
+}
+
+function openStudentQrCardModal(code) {
+  const targetCode = code || activeDetailStudentCode;
+  const st = allStudents.find(s => String(s.code).trim() === String(targetCode).trim());
+  if (!st) {
+    showToast('⚠️ لم يتم العثور على بيانات الطالب');
+    return;
+  }
+
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const qrPayload = `ARAIJ:${st.code}`;
+  const subKeys = Object.keys(st.academicSubjects || {});
+
+  const elCenter = document.getElementById('qrCardCenterName');
+  const elSvg = document.getElementById('qrCardSvgBox');
+  const elName = document.getElementById('qrCardStudentName');
+  const elCode = document.getElementById('qrCardStudentCode');
+  const elGrade = document.getElementById('qrCardStudentGrade');
+  const elSubs = document.getElementById('qrCardSubjectsList');
+
+  if (elCenter) elCenter.textContent = cName;
+  if (elSvg) {
+    elSvg.innerHTML = buildQrSvgMarkup(qrPayload, 5);
+    const svgEl = elSvg.querySelector('svg');
+    if (svgEl) {
+      svgEl.style.width = '100%';
+      svgEl.style.height = '100%';
+    }
+  }
+  if (elName) elName.textContent = st.name;
+  if (elCode) elCode.textContent = `#${st.code}`;
+  if (elGrade) elGrade.textContent = `${st.grade || 'ث1'}${st.specialization ? ' • ' + st.specialization : ''}`;
+  if (elSubs) elSubs.textContent = subKeys.length > 0 ? `المواد المسجلة: ${subKeys.join(' ، ')}` : 'بطاقة حضور معتمدة لجميع المواد';
+
+  document.getElementById('qrIdCardModal')?.classList.remove('hidden');
+}
+
+function closeStudentQrCardModal() {
+  document.getElementById('qrIdCardModal')?.classList.add('hidden');
+}
+
+function printStudentQrIdCard() {
+  const area = document.getElementById('qrIdCardPrintableArea');
+  if (!area) return;
+  const w = window.open('', '_blank', 'width=520,height=650');
+  if (!w) {
+    alert('يرجى السماح بالنوافذ المنبثقة لطباعة الكارنيه.');
+    return;
+  }
+  w.document.open();
+  w.document.write(`
+    <!DOCTYPE html>
+    <html lang="ar" dir="rtl">
+    <head>
+      <meta charset="UTF-8" />
+      <title>طباعة كارنيه الطالب</title>
+      <style>
+        body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 95vh; margin: 0; background: #fff; }
+        .card { width: 86mm; border: 2.5px solid #0284c7; border-radius: 16px; padding: 14px; text-align: center; box-sizing: border-box; }
+        svg { width: 42mm !important; height: 42mm !important; display: block; margin: 8px auto; }
+        @media print { body { min-height: auto; padding-top: 8mm; } }
+      </style>
+    </head>
+    <body>
+      <div class="card">${area.innerHTML}</div>
+      <script>window.onload = function(){ window.print(); };<\/script>
+    </body>
+    </html>
+  `);
+  w.document.close();
+}
+
+let _qrMediaStream = null;
+let _qrScanRafId = null;
+let _lastScannedKey = '';
+let _lastScannedAt = 0;
+
+function playScanTone(isWarning = false) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = isWarning ? 'sawtooth' : 'sine';
+    osc.frequency.value = isWarning ? 340 : 880;
+    gain.gain.value = 0.12;
+    osc.start();
+    setTimeout(() => { osc.stop(); ctx.close(); }, isWarning ? 260 : 140);
+  } catch (e) {}
+}
+
+function openQrScannerModal() {
+  const subSel = document.getElementById('qrScanSubjectSelect');
+  const monthSel = document.getElementById('qrScanMonthSelect');
+  const matrixSub = document.getElementById('matrixSubjectSelect')?.value || 'عربي';
+  const allSubs = Object.keys(TEACHERS || {});
+
+  if (subSel) {
+    subSel.innerHTML = allSubs.map(s => `<option value="${s}">${s}</option>`).join('');
+    if (allSubs.includes(matrixSub)) subSel.value = matrixSub;
+  }
+  if (monthSel) {
+    monthSel.innerHTML = CENTER_MONTHS.map(m => `<option value="${m}">${m}</option>`).join('');
+    monthSel.value = currentActiveMonth;
+  }
+
+  document.getElementById('qrScanFeedbackBox')?.classList.add('hidden');
+  document.getElementById('qrScannerModal')?.classList.remove('hidden');
+  setTimeout(() => document.getElementById('qrManualCodeInput')?.focus(), 120);
+}
+
+function stopQrCameraStream() {
+  if (_qrScanRafId) {
+    cancelAnimationFrame(_qrScanRafId);
+    _qrScanRafId = null;
+  }
+  if (_qrMediaStream) {
+    try { _qrMediaStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    _qrMediaStream = null;
+  }
+  const vid = document.getElementById('qrScannerVideo');
+  const ph = document.getElementById('qrScannerPlaceholder');
+  if (vid) {
+    vid.srcObject = null;
+    vid.classList.add('hidden');
+  }
+  if (ph) ph.classList.remove('hidden');
+}
+
+function closeQrScannerModal() {
+  stopQrCameraStream();
+  document.getElementById('qrScannerModal')?.classList.add('hidden');
+}
+
+async function startQrCameraStream() {
+  const vid = document.getElementById('qrScannerVideo');
+  const ph = document.getElementById('qrScannerPlaceholder');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert('الكاميرا غير مدعومة على هذا المتصفح. يمكنك استخدام خانة الكود السريع أو مسدس الباركود بالأسفل.');
+    return;
+  }
+  try {
+    _qrMediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    if (vid) {
+      vid.srcObject = _qrMediaStream;
+      vid.classList.remove('hidden');
+      await vid.play();
+    }
+    if (ph) ph.classList.add('hidden');
+
+    if ('BarcodeDetector' in window) {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39'] });
+      const scanLoop = async () => {
+        if (!_qrMediaStream || !vid || vid.readyState < 2) {
+          _qrScanRafId = requestAnimationFrame(scanLoop);
+          return;
+        }
+        try {
+          const codes = await detector.detect(vid);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            processScannedStudentCode(codes[0].rawValue);
+          }
+        } catch (e) {}
+        _qrScanRafId = requestAnimationFrame(scanLoop);
+      };
+      _qrScanRafId = requestAnimationFrame(scanLoop);
+    } else {
+      showToast('💡 الكاميرا نشطة — إذا لم يدعم متصفحك القراءة التلقائية اكتب الكود بالحقل بالأسفل');
+    }
+  } catch (err) {
+    alert('تعذر فتح الكاميرا: يرجى السماح بصلاحية الكاميرا أو استخدام حقل إدخال الكود بالأسفل.');
+  }
+}
+
+function submitManualQrCodeScan() {
+  const input = document.getElementById('qrManualCodeInput');
+  const val = (input?.value || '').trim();
+  if (!val) return;
+  processScannedStudentCode(val, true);
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+}
+
+function renderQrScanFeedbackCard(student, subject, month, sessionIdx, wasRecorded) {
+  const box = document.getElementById('qrScanFeedbackBox');
+  if (!box) return;
+  const subObj = (student.academicSubjects && student.academicSubjects[subject]) || {};
+  const isPaid = Boolean(subObj.paidMonths && subObj.paidMonths[month] === 'paid');
+
+  box.className = isPaid
+    ? 'rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-xs space-y-2'
+    : 'rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-xs space-y-2';
+
+  box.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <div class="text-sm font-black text-slate-900">✅ تم تسجيل حضور: ${student.name} (#${student.code})</div>
+        <div class="text-[11px] font-bold text-slate-600 mt-0.5">${subject} (${subObj.teacher || ''}) • ${month} • حصة ${sessionIdx + 1}</div>
+      </div>
+      <span class="px-2.5 py-1 rounded-lg font-black text-xs ${isPaid ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}">
+        ${isPaid ? '💰 خالص الشهر ✓' : '⚠️ لم يُسدد الشهر'}
+      </span>
+    </div>
+    ${!isPaid ? `
+      <div class="pt-2 border-t border-amber-200 flex items-center justify-between gap-2">
+        <span class="font-bold text-amber-900">تنبيه للمشرف: مصروفات (${month}) غير مسددة لهذه المادة!</span>
+        <button type="button" onclick="toggleStudentMonthPayment('${student.code}', '${subject}', '${month}', false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px]">
+          تسديد الآن 💰
+        </button>
+      </div>
+    ` : ''}
+  `;
+  box.classList.remove('hidden');
+}
+
+function processScannedStudentCode(rawText, bypassCooldown = false) {
+  let cleaned = convertArabicDigitsToEnglish(String(rawText || '')).trim();
+  if (cleaned.toUpperCase().startsWith('ARAIJ:')) {
+    cleaned = cleaned.substring(6).trim();
+  }
+  cleaned = cleaned.replace(/^#/, '').trim();
+  if (!cleaned) return;
+
+  const subject = document.getElementById('qrScanSubjectSelect')?.value || 'عربي';
+  const month = document.getElementById('qrScanMonthSelect')?.value || currentActiveMonth;
+  const sessionIdx = parseInt(document.getElementById('qrScanSessionSelect')?.value || '0', 10);
+
+  const dedupKey = `${cleaned}|${subject}|${month}|${sessionIdx}`;
+  if (!bypassCooldown && dedupKey === _lastScannedKey && (Date.now() - _lastScannedAt < 3500)) {
+    return;
+  }
+  _lastScannedKey = dedupKey;
+  _lastScannedAt = Date.now();
+
+  const st = allStudents.find(s => String(s.code).trim() === cleaned);
+  const box = document.getElementById('qrScanFeedbackBox');
+  if (!st) {
+    playScanTone(true);
+    if (box) {
+      box.className = 'rounded-2xl border-2 border-rose-400 bg-rose-50 p-4 text-xs font-bold text-rose-800';
+      box.textContent = `❌ لم يتم العثور على طالب بالكود (#${cleaned})!`;
+      box.classList.remove('hidden');
+    }
+    return;
+  }
+
+  const subData = getEnrolledSubjectData(st.academicSubjects, subject) || (st.academicSubjects && st.academicSubjects[subject]);
+  if (!subData || !subData.teacher) {
+    playScanTone(true);
+    if (box) {
+      box.className = 'rounded-2xl border-2 border-rose-400 bg-rose-50 p-4 text-xs font-bold text-rose-800';
+      box.textContent = `⚠️ الطالب "${st.name}" (#${st.code}) غير مسجل في مادة (${subject})!`;
+      box.classList.remove('hidden');
+    }
+    return;
+  }
+
+  const targetSubKey = st.academicSubjects[subject] ? subject : (canonicalSubjectName(subject) || subject);
+  applySessionValue(st.code, targetSubKey, sessionIdx, '✓', month);
+  const isPaid = Boolean(subData.paidMonths && subData.paidMonths[month] === 'paid');
+  playScanTone(!isPaid);
+  renderQrScanFeedbackCard(st, targetSubKey, month, sessionIdx, true);
+}
+
+window.openStudentQrCardModal = openStudentQrCardModal;
+window.closeStudentQrCardModal = closeStudentQrCardModal;
+window.printStudentQrIdCard = printStudentQrIdCard;
+window.openQrScannerModal = openQrScannerModal;
+window.closeQrScannerModal = closeQrScannerModal;
+window.startQrCameraStream = startQrCameraStream;
+window.submitManualQrCodeScan = submitManualQrCodeScan;
 
 
 

@@ -15,7 +15,7 @@ try {
   console.warn('[DB] Native node:sqlite not available in this Node runtime.');
 }
 
-function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth = 'شهر 11 (نوفمبر)') {
+function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth = 'شهر 11 (نوفمبر)', paymentsRows = []) {
   const enrollmentsByCode = new Map();
   enrollmentsRows.forEach(e => {
     const sc = e.studentCode || e.student_code;
@@ -32,6 +32,16 @@ function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, a
     const arr = attMap.get(k);
     const idx = Number(sNum) - 1;
     if (idx >= 0 && idx < 8) arr[idx] = a.mark;
+  });
+
+  const payMap = new Map();
+  (paymentsRows || []).forEach(p => {
+    const sc = p.studentCode || p.student_code;
+    const k = `${sc}|${p.subject}`;
+    if (!payMap.has(k)) payMap.set(k, {});
+    if (p.month && p.status) {
+      payMap.get(k)[p.month] = p.status;
+    }
   });
 
   return studentsRows.map(st => {
@@ -53,6 +63,8 @@ function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, a
 
       const activeSess = activeMonth.includes('11') ? [...mNov] : (activeMonth.includes('10') ? [...mOct] : [...mNov]);
 
+      const paidMonths = payMap.get(`${code}|${subName}`) || {};
+
       academicSubjects[subName] = {
         teacher,
         sessions: activeSess,
@@ -61,7 +73,8 @@ function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, a
           'شهر 10 (أكتوبر)': mOct,
           'شهر 11 (نوفمبر)': mNov,
           'شهر 1': m1
-        }
+        },
+        paidMonths
       };
 
       const novTags = mNov.map(x => x || '_').join(', ');
@@ -197,6 +210,29 @@ class AraijDatabase {
         deleted_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS payments (
+        student_code TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        month TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (student_code, subject, month)
+      );
+
+      CREATE TABLE IF NOT EXISTS app_users (
+        phone TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        password TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'مشرف',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS center_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_teacher ON enrollments(teacher);
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_subject ON enrollments(subject);
       CREATE INDEX IF NOT EXISTS idx_pg_attendance_lookup ON attendance(student_code, subject, month);
@@ -253,6 +289,29 @@ class AraijDatabase {
         createdAt TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS payments (
+        studentCode TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        month TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updatedAt TEXT,
+        PRIMARY KEY (studentCode, subject, month)
+      );
+
+      CREATE TABLE IF NOT EXISTS app_users (
+        phone TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        password TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'مشرف',
+        createdAt TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS center_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updatedAt TEXT
+      );
+
       CREATE INDEX IF NOT EXISTS idx_enrollments_teacher ON enrollments(teacher);
       CREATE INDEX IF NOT EXISTS idx_enrollments_subject ON enrollments(subject);
       CREATE INDEX IF NOT EXISTS idx_attendance_lookup ON attendance(studentCode, subject, month);
@@ -302,6 +361,21 @@ class AraijDatabase {
     `).run(String(studentCode).trim(), subject.trim(), month.trim(), Number(sessionNum), mark.trim(), now);
   }
 
+  recordPaymentSqlite(studentCode, subject, month, status) {
+    if (!studentCode || !subject || !month || !this.hasSqlite) return;
+    const now = new Date().toISOString();
+    if (!status || status === 'unpaid') {
+      this.sqlite.prepare(`DELETE FROM payments WHERE studentCode = ? AND subject = ? AND month = ?`)
+        .run(String(studentCode).trim(), subject.trim(), month.trim());
+      return;
+    }
+    this.sqlite.prepare(`
+      INSERT INTO payments (studentCode, subject, month, status, updatedAt)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(studentCode, subject, month) DO UPDATE SET status = excluded.status, updatedAt = excluded.updatedAt
+    `).run(String(studentCode).trim(), subject.trim(), month.trim(), String(status).trim(), now);
+  }
+
   syncFullStudent(st) {
     if (!st || !st.code) return;
     if (this.hasSqlite) {
@@ -317,6 +391,11 @@ class AraijDatabase {
                   this.recordAttendance(st.code, subName, mName, idx + 1, val ? String(val).trim() : '');
                 });
               }
+            }
+          }
+          if (subData.paidMonths && typeof subData.paidMonths === 'object') {
+            for (const [mName, pStatus] of Object.entries(subData.paidMonths)) {
+              this.recordPaymentSqlite(st.code, subName, mName, pStatus);
             }
           }
         }
@@ -346,6 +425,7 @@ class AraijDatabase {
         this.sqlite.prepare(`DELETE FROM students WHERE code = ?`).run(c);
         this.sqlite.prepare(`DELETE FROM enrollments WHERE studentCode = ?`).run(c);
         this.sqlite.prepare(`DELETE FROM attendance WHERE studentCode = ?`).run(c);
+        this.sqlite.prepare(`DELETE FROM payments WHERE studentCode = ?`).run(c);
       } catch (err) { console.error('[DB/SQLite] deleteStudent error:', err.message); }
     }
     if (this.hasPostgres) {
@@ -360,7 +440,9 @@ class AraijDatabase {
         if (studentsRows && studentsRows.length > 0) {
           const enrollmentsRows = this.sqlite.prepare(`SELECT * FROM enrollments`).all();
           const attendanceRows = this.sqlite.prepare(`SELECT * FROM attendance`).all();
-          return formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth);
+          let paymentsRows = [];
+          try { paymentsRows = this.sqlite.prepare(`SELECT * FROM payments`).all(); } catch (e) {}
+          return formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth, paymentsRows);
         }
       } catch (err) { console.error('[DB/SQLite] getAllStudents error:', err.message); }
     }
@@ -373,12 +455,13 @@ class AraijDatabase {
   // ---- PostgreSQL async methods ----
   async pgGetAllStudents(activeMonth = 'شهر 11 (نوفمبر)') {
     if (!this.hasPostgres) return null;
-    const [sRes, eRes, aRes] = await Promise.all([
+    const [sRes, eRes, aRes, pRes] = await Promise.all([
       this.pool.query('SELECT * FROM students ORDER BY code ASC'),
       this.pool.query('SELECT * FROM enrollments'),
-      this.pool.query('SELECT * FROM attendance')
+      this.pool.query('SELECT * FROM attendance'),
+      this.pool.query('SELECT * FROM payments')
     ]);
-    return formatStudentsFromRows(sRes.rows, eRes.rows, aRes.rows, activeMonth);
+    return formatStudentsFromRows(sRes.rows, eRes.rows, aRes.rows, activeMonth, pRes.rows);
   }
 
   async pgGetDeletedCodes() {
@@ -417,6 +500,7 @@ class AraijDatabase {
     if (!this.hasPostgres || !code) return;
     const c = String(code).trim();
     await this.pool.query('INSERT INTO deleted_codes (code) VALUES ($1) ON CONFLICT (code) DO NOTHING', [c]);
+    await this.pool.query('DELETE FROM payments WHERE student_code = $1', [c]);
     await this.pool.query('DELETE FROM students WHERE code = $1', [c]);
   }
 
@@ -438,9 +522,11 @@ class AraijDatabase {
     if (keepSubs.length > 0) {
       await client.query('DELETE FROM enrollments WHERE student_code = $1 AND NOT (subject = ANY($2::text[]))', [code, keepSubs]);
       await client.query('DELETE FROM attendance WHERE student_code = $1 AND NOT (subject = ANY($2::text[]))', [code, keepSubs]);
+      await client.query('DELETE FROM payments WHERE student_code = $1 AND NOT (subject = ANY($2::text[]))', [code, keepSubs]);
     } else {
       await client.query('DELETE FROM enrollments WHERE student_code = $1', [code]);
       await client.query('DELETE FROM attendance WHERE student_code = $1', [code]);
+      await client.query('DELETE FROM payments WHERE student_code = $1', [code]);
     }
 
     for (const [subName, subData] of subjEntries) {
@@ -469,6 +555,24 @@ class AraijDatabase {
                 [code, subName, mName, i + 1, val]
               );
             }
+          }
+        }
+      }
+
+      if (subData.paidMonths && typeof subData.paidMonths === 'object') {
+        for (const [mName, pStatus] of Object.entries(subData.paidMonths)) {
+          if (!pStatus || pStatus === 'unpaid') {
+            await client.query(
+              'DELETE FROM payments WHERE student_code = $1 AND subject = $2 AND month = $3',
+              [code, subName, mName]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO payments (student_code, subject, month, status, updated_at)
+               VALUES ($1, $2, $3, $4, NOW())
+               ON CONFLICT (student_code, subject, month) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,
+              [code, subName, mName, String(pStatus).trim()]
+            );
           }
         }
       }
@@ -504,6 +608,161 @@ class AraijDatabase {
       await this.pgAddAuditLog(log);
     }
     console.log('[DB/PG] Initial PostgreSQL seed complete!');
+  }
+
+  // ---- Users, Center Settings & Direct Payment Persistence (PG + SQLite) ----
+  async seedDefaultUsers(defaultUsers = []) {
+    if (!Array.isArray(defaultUsers) || defaultUsers.length === 0) return;
+    const now = new Date().toISOString();
+    if (this.hasSqlite) {
+      try {
+        const stmt = this.sqlite.prepare(`
+          INSERT INTO app_users (phone, name, password, role, createdAt)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(phone) DO NOTHING
+        `);
+        for (const u of defaultUsers) {
+          if (u && u.phone && u.password) {
+            stmt.run(String(u.phone).trim(), String(u.name || '').trim(), String(u.password).trim(), String(u.role || 'مشرف').trim(), now);
+          }
+        }
+      } catch (e) { console.error('[DB/SQLite] seedDefaultUsers error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      try {
+        for (const u of defaultUsers) {
+          if (u && u.phone && u.password) {
+            await this.pool.query(
+              `INSERT INTO app_users (phone, name, password, role)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (phone) DO NOTHING`,
+              [String(u.phone).trim(), String(u.name || '').trim(), String(u.password).trim(), String(u.role || 'مشرف').trim()]
+            );
+          }
+        }
+      } catch (e) { console.error('[DB/PG] seedDefaultUsers error:', e.message); }
+    }
+  }
+
+  async getUsers() {
+    if (this.hasPostgres) {
+      try {
+        const res = await this.pool.query('SELECT phone, name, password, role FROM app_users ORDER BY created_at ASC');
+        return res.rows;
+      } catch (e) { console.error('[DB/PG] getUsers error:', e.message); }
+    }
+    if (this.hasSqlite) {
+      try {
+        return this.sqlite.prepare('SELECT phone, name, password, role FROM app_users ORDER BY rowid ASC').all();
+      } catch (e) { console.error('[DB/SQLite] getUsers error:', e.message); }
+    }
+    return [];
+  }
+
+  async upsertUser(u) {
+    if (!u || !u.phone || !u.name || !u.password) return;
+    const phone = String(u.phone).trim();
+    const name = String(u.name).trim();
+    const password = String(u.password).trim();
+    const role = String(u.role || 'مشرف').trim();
+    const now = new Date().toISOString();
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.prepare(`
+          INSERT INTO app_users (phone, name, password, role, createdAt)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(phone) DO UPDATE SET name = excluded.name, password = excluded.password, role = excluded.role
+        `).run(phone, name, password, role, now);
+      } catch (e) { console.error('[DB/SQLite] upsertUser error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      await this.pool.query(
+        `INSERT INTO app_users (phone, name, password, role)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, password = EXCLUDED.password, role = EXCLUDED.role`,
+        [phone, name, password, role]
+      );
+    }
+  }
+
+  async deleteUserByPhone(phone) {
+    const p = String(phone || '').trim();
+    if (!p) return;
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.prepare('DELETE FROM app_users WHERE phone = ?').run(p);
+      } catch (e) { console.error('[DB/SQLite] deleteUser error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      await this.pool.query('DELETE FROM app_users WHERE phone = $1', [p]);
+    }
+  }
+
+  async getSettings() {
+    const out = {};
+    if (this.hasPostgres) {
+      try {
+        const res = await this.pool.query('SELECT key, value FROM center_settings');
+        for (const r of res.rows) {
+          try { out[r.key] = JSON.parse(r.value); } catch (e) { out[r.key] = r.value; }
+        }
+        return out;
+      } catch (e) { console.error('[DB/PG] getSettings error:', e.message); }
+    }
+    if (this.hasSqlite) {
+      try {
+        const rows = this.sqlite.prepare('SELECT key, value FROM center_settings').all();
+        for (const r of rows) {
+          try { out[r.key] = JSON.parse(r.value); } catch (e) { out[r.key] = r.value; }
+        }
+      } catch (e) { console.error('[DB/SQLite] getSettings error:', e.message); }
+    }
+    return out;
+  }
+
+  async setSetting(key, val) {
+    if (!key) return;
+    const raw = typeof val === 'string' ? val : JSON.stringify(val);
+    const now = new Date().toISOString();
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.prepare(`
+          INSERT INTO center_settings (key, value, updatedAt)
+          VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt
+        `).run(String(key), raw, now);
+      } catch (e) { console.error('[DB/SQLite] setSetting error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      await this.pool.query(
+        `INSERT INTO center_settings (key, value, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+        [String(key), raw]
+      );
+    }
+  }
+
+  async setPaymentStatus(studentCode, subject, month, status) {
+    const sc = String(studentCode || '').trim();
+    const sub = String(subject || '').trim();
+    const m = String(month || '').trim();
+    if (!sc || !sub || !m) return;
+    if (this.hasSqlite) {
+      try { this.recordPaymentSqlite(sc, sub, m, status); } catch (e) { console.error('[DB/SQLite] setPaymentStatus error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      if (!status || status === 'unpaid') {
+        await this.pool.query('DELETE FROM payments WHERE student_code = $1 AND subject = $2 AND month = $3', [sc, sub, m]);
+      } else {
+        await this.pool.query(
+          `INSERT INTO payments (student_code, subject, month, status, updated_at)
+           VALUES ($1, $2, $3, $4, NOW())
+           ON CONFLICT (student_code, subject, month) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,
+          [sc, sub, m, String(status).trim()]
+        );
+      }
+    }
   }
 }
 

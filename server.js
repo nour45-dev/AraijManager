@@ -1,6 +1,7 @@
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const WebSocket = require('ws');
@@ -30,6 +31,83 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 let students = [];
 let auditLogs = [];
 let deletedCodes = [];
+
+const AUTH_SECRET = process.env.AUTH_SECRET || 'araij-manager-pro-saas-secret-2026';
+
+const DEFAULT_USERS = [
+  { name: 'م. وفاء ناصر', phone: '01040581954', password: '0123', role: 'المدير العام (أدمن)' },
+  { name: 'م. وفاء ناصر', phone: '01002169889', password: '0123', role: 'المدير العام (أدمن)' },
+  { name: 'منار ناصر',    phone: '01006825206', password: '010068', role: 'مشرف' },
+  { name: 'Asmaa Hamed',  phone: '01205726935', password: '01205', role: 'مشرف' },
+  { name: 'كريمة',        phone: '01096029369', password: '01096', role: 'مشرف' },
+  { name: 'نادية',        phone: '01275820862', password: '01275', role: 'مشرف' }
+];
+
+const DEFAULT_CENTER_SETTINGS = {
+  centerName: 'سنتر الأرائج التعليمي',
+  centerSubtitle: 'منظومة الإدارة الذكية المتكاملة',
+  teachersMap: {
+    "عربي":        ["ا/ احمد عبد القادر", "ا/ سيد عبد العاطي"],
+    "كيمياء":      ["ا/ احمد سعيد", "ا/ محمد صلاح"],
+    "فزياء":       ["ا/ محمد الجوهري", "ا/ عمر عبد الفضيل", "ا/ محمد مختار"],
+    "احياء":       ["ا/ محمد نور", "ا/ محمد علام", "ا/ علي نور"],
+    "علوم":        ["ا/ علي نور"],
+    "انجليزي":     ["ا/ حماده يوسف"],
+    "تاريخ":       ["ا/ رضا صلاح"],
+    "جغرافيا":     ["ا/ رضا صلاح"],
+    "رياضة":       ["ا/ مصطفي صابر", "ا/ ناصر سعد"],
+    "احصاء":       ["ا/ مصطفي صابر"],
+    "فرنساوي":     ["ا/ محمد رجب", "ا/ محمود سليمان"],
+    "برمجة":       ["م/ محمد ابراهيم"],
+    "فلسفة":       ["ا/ احمد الليثي", "ا/ سارة مجدي"],
+    "محاسبة":      [],
+    "علم نفس":     [],
+    "ادارة اعمال": []
+  }
+};
+
+let centerSettingsCache = JSON.parse(JSON.stringify(DEFAULT_CENTER_SETTINGS));
+const customTeachersSet = new Set();
+
+function rebuildCustomTeachersSet() {
+  customTeachersSet.clear();
+  const map = (centerSettingsCache && centerSettingsCache.teachersMap) || {};
+  Object.values(map).forEach(list => {
+    if (Array.isArray(list)) {
+      list.forEach(t => {
+        if (t && String(t).trim()) customTeachersSet.add(String(t).trim());
+      });
+    }
+  });
+}
+rebuildCustomTeachersSet();
+
+function normalizeDigitsServer(str) {
+  return String(str || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+}
+
+function signAuthToken(user) {
+  const payload = Buffer.from(JSON.stringify({
+    phone: user.phone,
+    name: user.name,
+    role: user.role,
+    iat: Date.now()
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  if (sig !== expected) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch (e) {
+    return null;
+  }
+}
 
 try {
   if (fs.existsSync(DELETED_FILE)) {
@@ -62,7 +140,7 @@ function initDatabase() {
       const arr = Array.isArray(loaded) ? loaded : Object.values(loaded);
       students = arr.filter(s => s && s.name && s.name.trim() && s.name.trim().length >= 2 && !s.name.includes('غير مسمى') && !deletedCodes.includes(String(s.code || '').trim()));
       console.log(`[DB] Loaded ${students.length} valid students from students_db.json`);
-      students.forEach(st => dbInstance.syncFullStudent(st));
+      dbInstance.syncStudentsSqliteBatch(students);
     }
 
     // Fail-safe: If DB had fewer than 500 students, seed/restore from data.js
@@ -77,7 +155,7 @@ function initDatabase() {
           const parsedArr = Array.isArray(rawParsed) ? rawParsed : Object.values(rawParsed);
           students = parsedArr.filter(s => s && s.name && s.name.trim() && s.name.trim().length >= 2 && !s.name.includes('غير مسمى'));
           saveDatabase();
-          students.forEach(st => dbInstance.syncFullStudent(st));
+          dbInstance.syncStudentsSqliteBatch(students);
           console.log(`[DB] Seeded ${students.length} valid students from data.js`);
         }
       }
@@ -404,10 +482,24 @@ function mergeStudentDeep(existingSt, incomingSt) {
           });
         }
 
+        const paidMonths = { ...(exSub.paidMonths || {}) };
+        if (inSub.paidMonths && typeof inSub.paidMonths === 'object') {
+          Object.keys(inSub.paidMonths).forEach(mName => {
+            const normM = normalizeMonthKeyServer(mName) || mName;
+            const stVal = inSub.paidMonths[mName];
+            if (!stVal || stVal === 'unpaid') {
+              delete paidMonths[normM];
+            } else {
+              paidMonths[normM] = String(stVal).trim();
+            }
+          });
+        }
+
         mergedSubs[canon] = {
           teacher: finalTeacher,
           sessions,
-          months
+          months,
+          paidMonths
         };
       }
     });
@@ -646,6 +738,9 @@ function cleanTeacher(raw) {
   t = t.replace(/^م\s*[\/.-]\s*/, 'م/ ');
   t = t.replace(/^د\s*[\/.-]\s*/, 'د/ ');
   t = t.replace(/\s+/g, ' ').trim();
+
+  // Respect exact teacher names configured in dynamic Center Settings
+  if (customTeachersSet.has(t)) return t;
 
   // Canonical mapping for known teachers
   if (/مص[طت]?ف[يى].*صابر|مص[طت]?ف[يى]|صابر/i.test(t)) return 'ا/ مصطفي صابر';
@@ -1078,12 +1173,337 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '6.6.0',
+    version: '7.0.0',
+    centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
     studentsCount: students.length,
     time: new Date().toISOString()
   });
+});
+
+// Secure Server-Backed Login Endpoint
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const rawPhone = normalizeDigitsServer(req.body.phone || '').trim();
+    const cleanPhoneDigits = rawPhone.replace(/\D/g, '');
+    const cleanPass = normalizeDigitsServer(req.body.password || '').trim();
+    if (!cleanPass) {
+      return res.status(400).json({ status: 'error', message: 'يرجى كتابة كلمة المرور الخاصة بحسابك!' });
+    }
+
+    let dbUsers = await dbInstance.getUsers();
+    if (!Array.isArray(dbUsers) || dbUsers.length === 0) {
+      dbUsers = DEFAULT_USERS;
+    }
+
+    let found = null;
+    for (let i = 0; i < dbUsers.length; i++) {
+      const acc = dbUsers[i];
+      const accPhone = String(acc.phone || '').replace(/\D/g, '');
+      const accPass = normalizeDigitsServer(acc.password || '').trim();
+      if (accPass !== cleanPass) continue;
+
+      if (cleanPhoneDigits.length === 0) {
+        found = acc;
+        break;
+      }
+      const minLen = Math.min(cleanPhoneDigits.length, 8);
+      const pMatch = (accPhone === cleanPhoneDigits) ||
+        (minLen >= 4 && accPhone.slice(-minLen) === cleanPhoneDigits.slice(-minLen)) ||
+        (minLen >= 4 && cleanPhoneDigits.slice(-minLen) === accPhone.slice(-minLen));
+      if (pMatch) {
+        found = acc;
+        break;
+      }
+    }
+
+    if (!found) {
+      const matchingByPass = dbUsers.filter(a => normalizeDigitsServer(a.password || '').trim() === cleanPass);
+      if (matchingByPass.length === 1 && cleanPhoneDigits.length === 0) {
+        found = matchingByPass[0];
+      } else if (matchingByPass.length > 1 && cleanPhoneDigits.length === 0) {
+        found = matchingByPass[0];
+      }
+    }
+
+    if (!found) {
+      return res.status(401).json({ status: 'error', message: 'رقم الموبايل أو كلمة المرور غير صحيحة. يرجى التأكد من البيانات.' });
+    }
+
+    const safeUser = { name: found.name, phone: found.phone, role: found.role };
+    const token = signAuthToken(safeUser);
+    return res.json({ status: 'success', user: safeUser, token });
+  } catch (err) {
+    console.error('[Auth] Login error:', err.message);
+    return res.status(500).json({ status: 'error', message: 'حدث خطأ أثناء تسجيل الدخول' });
+  }
+});
+
+// Users Management Endpoints (Admin)
+app.get('/api/users', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    let list = await dbInstance.getUsers();
+    if (!Array.isArray(list) || list.length === 0) list = DEFAULT_USERS;
+    const sanitized = list.map(u => ({
+      name: u.name,
+      phone: u.phone,
+      role: u.role,
+      passwordMask: '••••••'
+    }));
+    res.json({ status: 'success', users: sanitized });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.post('/api/users', async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const phone = normalizeDigitsServer(req.body.phone || '').replace(/\D/g, '');
+    const password = normalizeDigitsServer(req.body.password || '').trim();
+    const role = String(req.body.role || 'مشرف').trim();
+    if (!name || !phone || !password) {
+      return res.status(400).json({ status: 'error', message: 'الاسم ورقم الهاتف وكلمة المرور مطلوبة' });
+    }
+    await dbInstance.upsertUser({ name, phone, password, role });
+    broadcast({ type: 'USERS_UPDATE', timestamp: Date.now() });
+    res.json({ status: 'success', user: { name, phone, role } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.delete('/api/users/:phone', async (req, res) => {
+  try {
+    const phone = normalizeDigitsServer(req.params.phone || '').replace(/\D/g, '');
+    if (phone === '01040581954' || phone === '01002169889') {
+      return res.status(403).json({ status: 'error', message: 'لا يمكن حذف حساب المدير العام الأساسي' });
+    }
+    await dbInstance.deleteUserByPhone(phone);
+    broadcast({ type: 'USERS_UPDATE', timestamp: Date.now() });
+    res.json({ status: 'success', deletedPhone: phone });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Dynamic Center Branding & Teachers Map Settings
+app.get('/api/settings', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    status: 'success',
+    settings: centerSettingsCache
+  });
+});
+
+app.post('/api/settings', async (req, res) => {
+  try {
+    const incoming = req.body.settings || req.body || {};
+    if (typeof incoming.centerName === 'string' && incoming.centerName.trim()) {
+      centerSettingsCache.centerName = incoming.centerName.trim();
+      await dbInstance.setSetting('centerName', centerSettingsCache.centerName);
+    }
+    if (typeof incoming.centerSubtitle === 'string' && incoming.centerSubtitle.trim()) {
+      centerSettingsCache.centerSubtitle = incoming.centerSubtitle.trim();
+      await dbInstance.setSetting('centerSubtitle', centerSettingsCache.centerSubtitle);
+    }
+    if (incoming.teachersMap && typeof incoming.teachersMap === 'object') {
+      const cleanedMap = {};
+      for (const [sub, arr] of Object.entries(incoming.teachersMap)) {
+        const sKey = String(sub).trim();
+        if (!sKey) continue;
+        cleanedMap[sKey] = Array.isArray(arr)
+          ? [...new Set(arr.map(x => String(x || '').trim()).filter(Boolean))]
+          : [];
+      }
+      centerSettingsCache.teachersMap = cleanedMap;
+      rebuildCustomTeachersSet();
+      await dbInstance.setSetting('teachersMap', centerSettingsCache.teachersMap);
+    }
+    broadcast({
+      type: 'SETTINGS_UPDATE',
+      settings: centerSettingsCache,
+      timestamp: Date.now()
+    });
+    res.json({ status: 'success', settings: centerSettingsCache });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Monthly Fee / Tuition Payment Endpoint
+app.post('/api/payment', async (req, res) => {
+  try {
+    const code = String(req.body.code || '').trim();
+    const rawSub = String(req.body.subject || '').trim();
+    const subject = canonicalSubject(rawSub) || rawSub;
+    const rawMonth = String(req.body.month || 'شهر 11 (نوفمبر)').trim();
+    const month = normalizeMonthKeyServer(rawMonth) || rawMonth;
+    const status = String(req.body.status || 'paid').trim(); // 'paid' | 'unpaid'
+    const byUser = String(req.body.byUser || 'مشرف').trim();
+    const clientId = String(req.body.clientId || '');
+
+    const st = students.find(s => String(s.code).trim() === code);
+    if (!st) {
+      return res.status(404).json({ status: 'error', message: 'الطالب غير موجود' });
+    }
+    if (!st.academicSubjects) st.academicSubjects = {};
+    const subObj = st.academicSubjects[subject] || st.academicSubjects[rawSub];
+    const targetSubKey = st.academicSubjects[subject] ? subject : (st.academicSubjects[rawSub] ? rawSub : subject);
+    if (!subObj) {
+      return res.status(400).json({ status: 'error', message: 'الطالب غير مسجل في هذه المادة' });
+    }
+    if (!subObj.paidMonths || typeof subObj.paidMonths !== 'object') subObj.paidMonths = {};
+    if (!status || status === 'unpaid') {
+      delete subObj.paidMonths[month];
+    } else {
+      subObj.paidMonths[month] = status;
+    }
+
+    await dbInstance.setPaymentStatus(code, targetSubKey, month, status);
+    try { fs.writeFileSync(DB_FILE, JSON.stringify(students, null, 2), 'utf8'); } catch (e) {}
+
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('ar-EG');
+    const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logItem = {
+      id: 'log_' + Date.now(),
+      userName: byUser,
+      actionType: status === 'paid' ? 'تحصيل مصروفات شهرية' : 'إلغاء تحصيل مصروفات',
+      details: `${status === 'paid' ? 'تسديد اشتراك' : 'تعيين غير مسدد لـ'} مادة ${targetSubKey} (${month}) للطالب "${st.name}" (#${code})`,
+      studentCode: code,
+      studentName: st.name,
+      dateStr,
+      timeStr,
+      fullTime: `${dateStr} - ${timeStr}`
+    };
+    auditLogs.unshift(logItem);
+    saveAuditLogs();
+    if (dbInstance.hasPostgres) {
+      dbInstance.pgAddAuditLog(logItem).catch(() => {});
+    }
+
+    broadcast({
+      type: 'DATA_UPDATE',
+      action: 'update_student',
+      payload: { student: st },
+      data: { student: st },
+      byUser,
+      clientId,
+      timestamp: Date.now(),
+      studentsCount: students.length,
+      sound: false
+    });
+
+    res.json({ status: 'success', code, subject: targetSubKey, month, paymentStatus: status });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Public Parent Inquiry Lookup (Verified by Student Code + Student/Parent Phone last 4+ digits)
+app.post('/api/parent/lookup', (req, res) => {
+  try {
+    const rawCode = normalizeDigitsServer(req.body.code || '').trim().replace(/^#/, '');
+    const rawPhone = normalizeDigitsServer(req.body.phone || '').replace(/\D/g, '');
+
+    if (!rawCode) {
+      return res.status(400).json({ status: 'error', message: 'يرجى إدخال كود الطالب.' });
+    }
+    if (!rawPhone || rawPhone.length < 4) {
+      return res.status(400).json({ status: 'error', message: 'يرجى إدخال آخر 4 أرقام على الأقل من رقم هاتف ولي الأمر أو الطالب للتحقق.' });
+    }
+
+    // Built-in Demo Student Preview for prospective center owners / parents testing the portal
+    if (rawCode.toUpperCase() === 'DEMO' || (rawCode === '9999' && rawPhone.endsWith('0000'))) {
+      return res.json({
+        status: 'success',
+        isDemo: true,
+        centerName: centerSettingsCache.centerName,
+        student: {
+          code: '9999',
+          name: 'أحمد محمود عبد الرحمن (نموذج تجريبي)',
+          grade: 'ث3',
+          specialization: 'عام',
+          academicSubjects: {
+            'كيمياء': {
+              teacher: 'ا/ محمد صلاح',
+              months: {
+                'شهر 10 (أكتوبر)': ['✓', '✓', '14/15', '✓', '✓', '15/15', '✓', '✓'],
+                'شهر 11 (نوفمبر)': ['✓', '✓', '15/15', '✓', '✓', '14/15', '', '']
+              },
+              paidMonths: { 'شهر 10 (أكتوبر)': 'paid', 'شهر 11 (نوفمبر)': 'paid' }
+            },
+            'فزياء': {
+              teacher: 'ا/ محمد الجوهري',
+              months: {
+                'شهر 10 (أكتوبر)': ['✓', 'غ', '18/20', '✓', '✓', '19/20', '✓', '✓'],
+                'شهر 11 (نوفمبر)': ['✓', '✓', '19/20', '✓', 'غ', '20/20', '', '']
+              },
+              paidMonths: { 'شهر 10 (أكتوبر)': 'paid', 'شهر 11 (نوفمبر)': 'paid' }
+            },
+            'انجليزي': {
+              teacher: 'ا/ حماده يوسف',
+              months: {
+                'شهر 10 (أكتوبر)': ['✓', '✓', '15/15', '✓', '✓', '14/15', '✓', '✓'],
+                'شهر 11 (نوفمبر)': ['✓', '✓', '14/15', '✓', '✓', '', '', '']
+              },
+              paidMonths: { 'شهر 10 (أكتوبر)': 'paid' }
+            }
+          }
+        }
+      });
+    }
+
+    const active = students.filter(s => !deletedCodes.includes(String(s.code || '').trim()));
+    const st = active.find(s => String(s.code || '').trim() === rawCode);
+    if (!st) {
+      return res.status(404).json({ status: 'error', message: 'لم يتم العثور على طالب مسجل بهذا الكود.' });
+    }
+
+    const sPhone = normalizeDigitsServer(st.phone || '').replace(/\D/g, '');
+    const pPhone = normalizeDigitsServer(st.parentPhone || '').replace(/\D/g, '');
+    const checkLen = Math.min(rawPhone.length, 8);
+    const tail = rawPhone.slice(-checkLen);
+
+    const matched =
+      (sPhone.length >= 4 && sPhone.slice(-Math.min(checkLen, sPhone.length)) === tail.slice(-Math.min(checkLen, sPhone.length))) ||
+      (pPhone.length >= 4 && pPhone.slice(-Math.min(checkLen, pPhone.length)) === tail.slice(-Math.min(checkLen, pPhone.length)));
+
+    if (!matched) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'بيانات التحقق غير مطابقة: رقم الهاتف المدخل لا يطابق هاتف الطالب أو ولي الأمر المسجل بالسنتر.'
+      });
+    }
+
+    const safeSubjects = {};
+    Object.entries(st.academicSubjects || {}).forEach(([subName, subObj]) => {
+      if (!subObj || !subObj.teacher) return;
+      safeSubjects[subName] = {
+        teacher: subObj.teacher,
+        sessions: Array.isArray(subObj.sessions) ? subObj.sessions : [],
+        months: subObj.months || {},
+        paidMonths: subObj.paidMonths || {}
+      };
+    });
+
+    return res.json({
+      status: 'success',
+      centerName: centerSettingsCache.centerName,
+      student: {
+        code: st.code,
+        name: st.name,
+        grade: st.grade,
+        specialization: st.specialization || 'عام',
+        academicSubjects: safeSubjects
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({ status: 'error', message: 'حدث خطأ أثناء الاستعلام.' });
+  }
 });
 
 app.get('/api/students', (req, res) => {
@@ -1154,6 +1574,11 @@ app.get(['/app', '/login'], (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+// Public Parent Inquiry Portal (/parent)
+app.get('/parent', (req, res) => {
+  res.sendFile(path.join(__dirname, 'parent-portal.html'));
+});
+
 // B2B Landing Page for Teachers
 app.get('/for-teachers', (req, res) => {
   res.sendFile(path.join(__dirname, 'for-teachers.html'));
@@ -1170,6 +1595,20 @@ app.get('*', (req, res) => {
 // Start Server (initialize PostgreSQL if DATABASE_URL is configured)
 async function startServer() {
   await dbInstance.init();
+  await dbInstance.seedDefaultUsers(DEFAULT_USERS);
+  try {
+    const savedSettings = await dbInstance.getSettings();
+    if (savedSettings && typeof savedSettings === 'object') {
+      if (savedSettings.centerName) centerSettingsCache.centerName = String(savedSettings.centerName);
+      if (savedSettings.centerSubtitle) centerSettingsCache.centerSubtitle = String(savedSettings.centerSubtitle);
+      if (savedSettings.teachersMap && typeof savedSettings.teachersMap === 'object') {
+        centerSettingsCache.teachersMap = savedSettings.teachersMap;
+        rebuildCustomTeachersSet();
+      }
+    }
+  } catch (e) {
+    console.warn('[Settings] Load error:', e.message);
+  }
   if (dbInstance.hasPostgres) {
     try {
       const pgStudents = await dbInstance.pgGetAllStudents('شهر 11 (نوفمبر)');

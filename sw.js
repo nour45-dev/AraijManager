@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v6.6';
+const CACHE_NAME = 'araij-manager-v7.0';
 const CORE_ASSETS = [
   '/app',
   './index.html',
@@ -13,6 +13,7 @@ const CORE_ASSETS = [
   './lucide.min.js',
   './chart.min.js',
   './html2pdf.bundle.min.js',
+  './qrcode.min.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
