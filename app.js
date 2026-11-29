@@ -6430,17 +6430,145 @@ function sendReportViaWhatsApp(recipientType = 'parent', explicitStudent = null)
     }
   }
 
-  const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
-  const message = buildWhatsAppReportMessage(student, recipientType);
-  const encodedMsg = encodeURIComponent(message);
-  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedMsg}` : `https://wa.me/?text=${encodedMsg}`;
-
-  const targetTitle = isStudentTarget ? 'للطالب نفسه' : 'لولي الأمر';
-  logActivity(`إرسال تقرير واتساب (${targetTitle})`, `تم فتح إرسال التقرير الشامل ${targetTitle} لرقم (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
-  window.open(waUrl, '_blank');
-  showToast(`✅ تم تجهيز وفتح التقرير الشامل ${targetTitle} عبر واتساب!`);
+  const monthScope = document.getElementById('reportMonthFilterSelect')?.value || currentActiveMonth;
+  deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, monthScope);
 }
 window.sendReportViaWhatsApp = sendReportViaWhatsApp;
+
+// ====================================================
+// PDF REPORT ENGINE (generate -> share / download -> WhatsApp)
+// ====================================================
+
+function buildPdfCaption(student, recipientType) {
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const portal = `${window.location.origin}/parent`;
+  if (recipientType === 'student') {
+    return `🎓 أهلاً ${student.name}\nمرفق تقريرك الأكاديمي الشامل (PDF) من ${cName} يتضمن موادك وحصصك ودرجاتك وترتيبك.\n🌐 للمتابعة اللحظية: ${portal} (الكود: #${student.code})`;
+  }
+  return `🌟 تحية طيبة لولي أمر الطالب/ة ${student.name}\nمرفق التقرير الأكاديمي الشامل (PDF) من ${cName} يتضمن المواد والحصص والدرجات والترتيب وحالة المصروفات.\n🌐 للمتابعة اللحظية: ${portal} (الكود: #${student.code})`;
+}
+
+function renderReportDomForStudent(student, monthScope) {
+  activeReportStudent = student;
+  populateReportModalMonthSelect();
+  const sel = document.getElementById('reportMonthFilterSelect');
+  if (sel && monthScope) sel.value = monthScope;
+  const pIn = document.getElementById('reportQuickParentPhoneInput');
+  const sIn = document.getElementById('reportQuickStudentPhoneInput');
+  if (pIn) pIn.value = student.parentPhone || '';
+  if (sIn) sIn.value = student.phone || '';
+  refreshActiveStudentReportModal();
+}
+
+async function generateStudentReportPdfBlob(student, monthScope) {
+  if (typeof html2pdf === 'undefined') throw new Error('html2pdf unavailable');
+  const keepActive = activeReportStudent;
+  renderReportDomForStudent(student, monthScope);
+  const src = document.getElementById('studentPrintCardArea');
+  if (!src) throw new Error('report area missing');
+
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#ffffff;direction:rtl;font-family:Cairo,sans-serif;';
+  const clone = src.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.style.maxWidth = '794px';
+  clone.style.width = '794px';
+  clone.style.margin = '0';
+  clone.style.boxShadow = 'none';
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+
+  try {
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+    const opt = {
+      margin: [6, 6, 6, 6],
+      filename: `تقرير_${student.name}_${student.code}.pdf`,
+      image: { type: 'jpeg', quality: 0.96 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 794 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
+    };
+    const blob = await html2pdf().set(opt).from(clone).outputPdf('blob');
+    return { blob, filename: opt.filename };
+  } finally {
+    holder.remove();
+    if (keepActive && keepActive !== student) activeReportStudent = keepActive;
+  }
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+
+async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, monthScope) {
+  const isStudentTarget = recipientType === 'student';
+  const targetTitle = isStudentTarget ? 'للطالب نفسه' : 'لولي الأمر';
+  const caption = buildPdfCaption(student, recipientType);
+  const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+
+  // Desktop path: open the WhatsApp tab synchronously (inside the click) so popup blockers allow it
+  let canNativeShare = false;
+  try {
+    canNativeShare = Boolean(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }));
+  } catch (e) {}
+  const preWin = canNativeShare ? null : window.open('', '_blank');
+  showToast('⏳ جاري إنشاء ملف PDF للتقرير...');
+
+  let pdf = null;
+  try {
+    pdf = await generateStudentReportPdfBlob(student, monthScope);
+  } catch (err) {
+    console.warn('[PDF] generation failed, falling back to text report:', err);
+    const msg = buildWhatsAppReportMessage(student, recipientType);
+    const fbUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    if (preWin) preWin.location.href = fbUrl; else window.open(fbUrl, '_blank');
+    showToast('⚠️ تعذر إنشاء PDF — تم إرسال التقرير كنص عبر واتساب.');
+    return;
+  }
+
+  logActivity(`إرسال تقرير PDF (${targetTitle})`, `تم إنشاء وإرسال التقرير الشامل PDF ${targetTitle} (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
+
+  const file = new File([pdf.blob], pdf.filename, { type: 'application/pdf' });
+  // Mobile: native share sheet with the PDF attached -> pick WhatsApp
+  try {
+    if (canNativeShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: pdf.filename, text: caption });
+      showToast(`✅ تم تجهيز ملف PDF ${targetTitle} — اختر واتساب والمحادثة المطلوبة.`);
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+
+  // Desktop fallback: download the PDF + open the exact chat with the caption
+  triggerBlobDownload(pdf.blob, pdf.filename);
+  const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(caption)}` : `https://wa.me/?text=${encodeURIComponent(caption)}`;
+  if (preWin) preWin.location.href = url; else window.open(url, '_blank');
+  showToast(`📄 تم تحميل ملف PDF — أرفقه في محادثة واتساب ${targetTitle} التي فُتحت الآن (📎).`);
+}
+window.deliverReportPdfViaWhatsApp = deliverReportPdfViaWhatsApp;
+
+async function downloadActiveStudentReportPdf() {
+  if (!activeReportStudent) return;
+  const student = activeReportStudent;
+  const monthScope = document.getElementById('reportMonthFilterSelect')?.value || currentActiveMonth;
+  showToast('⏳ جاري إنشاء ملف PDF...');
+  try {
+    const pdf = await generateStudentReportPdfBlob(student, monthScope);
+    triggerBlobDownload(pdf.blob, pdf.filename);
+    logActivity('تحميل تقرير PDF', `تم تحميل التقرير الشامل PDF للطالب (${student.name})`, student.code, student.name);
+    showToast('✅ تم تحميل ملف PDF بنجاح');
+  } catch (e) {
+    showToast('⚠️ تعذر إنشاء PDF — استخدم زر الطباعة');
+  }
+}
+window.downloadActiveStudentReportPdf = downloadActiveStudentReportPdf;
 
 function sendParentReportViaWhatsApp() {
   sendReportViaWhatsApp('parent');
@@ -6694,20 +6822,13 @@ function sendBulkStudentWhatsApp(code, explicitIndex = null) {
   const rawPhone = isStudentMode ? (student.phone || '') : (student.parentPhone || student.phone || '');
   const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
 
-  const message = buildWhatsAppReportMessage(student, recipientMode, { monthScope, showRank: true, showPay: true });
-  const encodedMsg = encodeURIComponent(message);
-  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedMsg}` : `https://wa.me/?text=${encodedMsg}`;
-
-  logActivity('إرسال تقرير واتساب جماعي', `تم إرسال التقرير الشامل (${isStudentMode ? 'للطالب' : 'لولي الأمر'}) للطالب "${student.name}" (${rawPhone || 'يدوي'})`, student.code, student.name);
-
   if (explicitIndex !== null && explicitIndex >= bulkQueueCurrentIndex) {
     bulkQueueCurrentIndex = explicitIndex + 1;
   }
 
-  window.open(waUrl, '_blank');
+  deliverReportPdfViaWhatsApp(student, recipientMode, rawPhone, monthScope);
   renderBulkWhatsAppQueue();
   initIcons();
-  showToast(`✅ تم فتح واتساب ${isStudentMode ? 'الطالب' : 'ولي أمر'} (${student.name}) بنجاح!`);
 }
 
 function sendNextBulkWhatsApp() {

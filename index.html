@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.3') {
+            if (k !== 'araij-manager-v7.4') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -2282,12 +2282,12 @@
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="sendReportViaWhatsApp('parent')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer">
             <i data-lucide="send" class="w-4 h-4"></i>
-            <span>👨‍👩‍👦 إرسال لولي الأمر (واتساب)</span>
+            <span>👨‍👩‍👦 إرسال PDF لولي الأمر</span>
           </button>
 
           <button type="button" onclick="sendReportViaWhatsApp('student')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 active:scale-95 transition-all cursor-pointer">
             <i data-lucide="graduation-cap" class="w-4 h-4"></i>
-            <span>🎓 إرسال للطالب نفسه (واتساب)</span>
+            <span>🎓 إرسال PDF للطالب نفسه</span>
           </button>
 
           <button type="button" onclick="copyReportText('parent')" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 border border-slate-300 cursor-pointer" title="نسخ التقرير بصيغة ولي الأمر">
@@ -2302,9 +2302,13 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button type="button" onclick="printStudentCardReport()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-sky-600/20 cursor-pointer">
+          <button type="button" onclick="downloadActiveStudentReportPdf()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/20 cursor-pointer">
+            <i data-lucide="file-down" class="w-4 h-4"></i>
+            <span>تحميل PDF</span>
+          </button>
+          <button type="button" onclick="printStudentCardReport()" class="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-sky-600/20 cursor-pointer">
             <i data-lucide="printer" class="w-4 h-4"></i>
-            <span>طباعة / PDF</span>
+            <span>طباعة</span>
           </button>
           <button type="button" onclick="closeParentReportModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300 cursor-pointer">إغلاق</button>
         </div>
@@ -3180,7 +3184,7 @@
           <i data-lucide="info" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
           <div class="space-y-1 text-slate-700 leading-relaxed">
             <p class="font-extrabold text-emerald-800">كيف يعمل الإرسال السريع؟</p>
-            <p>يجهز النظام تقريراً مفصلاً بكل مواد الطالب وحصصه ودرجاته وترتيبه، ويمكنك الضغط على <strong class="text-emerald-700">«إرسال التالي»</strong> لفتح محادثة واتساب الجاهزة بنقرة واحدة.</p>
+            <p>يُنشئ النظام ملف <strong>PDF</strong> مفصلاً بكل مواد الطالب وحصصه ودرجاته وترتيبه. على الموبايل تظهر قائمة المشاركة لاختيار واتساب والملف مرفق، وعلى الكمبيوتر يُحمّل الملف وتُفتح المحادثة لإرفاقه (📎). اضغط <strong class="text-emerald-700">«إرسال التالي»</strong> للمتابعة.</p>
           </div>
         </div>
 
@@ -3495,8 +3499,8 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261129_v73"></script>
-  <script src="app.js?v=20261129_v73"></script>
+  <script src="data.js?v=20261129_v74"></script>
+  <script src="app.js?v=20261129_v74"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
