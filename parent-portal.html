@@ -3,14 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>بوابة متابعة ولي الأمر | استعلام الحضور والدرجات</title>
-  <link rel="icon" type="image/png" href="/icon.png" />
+  <title>بوابة متابعة ولي الأمر والطالب | استعلام الحضور والدرجات</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
   <script src="/tailwind.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Cairo', sans-serif; }
+    .bg-grid {
+      background-image:
+        linear-gradient(to right, rgba(2, 132, 199, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(2, 132, 199, 0.05) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; color: #0f172a !important; }
@@ -18,60 +24,62 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-white">
+<body class="min-h-screen bg-slate-50 text-slate-900 bg-grid selection:bg-sky-500 selection:text-white">
   <!-- Top Bar -->
-  <header class="no-print border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
-    <div class="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+  <header class="no-print border-b border-slate-200 bg-white/90 backdrop-blur-md sticky top-0 z-30 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/40 font-black text-lg text-white">أ</div>
+        <div class="w-11 h-11 rounded-2xl bg-white border border-sky-200 p-1 flex items-center justify-center shadow-md shadow-sky-500/10 shrink-0 overflow-hidden">
+          <img src="/logo.png" alt="شعار السنتر" class="w-full h-full object-contain" />
+        </div>
         <div>
-          <h1 id="portalCenterName" class="text-sm sm:text-base font-black text-white leading-tight">بوابة متابعة ولي الأمر</h1>
-          <p class="text-[11px] text-slate-400 font-semibold">استعلام فوري عن الحضور والغياب ودرجات الامتحانات والمصروفات</p>
+          <h1 id="portalCenterName" class="text-sm sm:text-lg font-black text-sky-800 leading-tight">بوابة متابعة ولي الأمر والطالب</h1>
+          <p class="text-[11px] text-slate-500 font-bold">استعلام لحظي عن الحضور والغياب ودرجات الامتحانات والمصروفات</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <a href="/?landing=1" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">الرئيسية</a>
-        <a href="/app" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 hover:bg-emerald-600/30 text-emerald-300 text-xs font-bold transition">دخول المشرفين</a>
+        <a href="/landing" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">الرئيسية</a>
+        <a href="/app" class="px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-800 text-xs font-extrabold transition">🔐 دخول المشرفين</a>
       </div>
     </div>
   </header>
 
   <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
     <!-- Inquiry Form Card -->
-    <section class="no-print max-w-xl mx-auto bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
+    <section class="no-print max-w-xl mx-auto bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-200/70">
       <div class="text-center mb-6">
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-extrabold mb-3">
-          🔒 بوابة محمية ومربوطة بقاعدة بيانات السنتر لحظياً
+        <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold mb-3">
+          🔒 بوابة رسمية مربوطة بقاعدة بيانات السنتر لحظياً
         </span>
-        <h2 class="text-xl sm:text-2xl font-black text-white">استعلم عن تقرير الطالب الآن</h2>
-        <p class="text-xs sm:text-sm text-slate-400 mt-1.5">أدخل كود الطالب وآخر 4 أرقام (أو الرقم كاملاً) من هاتف ولي الأمر أو الطالب المسجل بالسنتر</p>
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900">استعلم عن التقرير الأكاديمي الشامل</h2>
+        <p class="text-xs sm:text-sm text-slate-500 font-semibold mt-1.5">متاح لولي الأمر وللطالب: أدخل الكود وآخر 4 أرقام (أو الرقم كاملاً) من هاتف ولي الأمر أو الطالب</p>
       </div>
 
       <form id="parentLookupForm" class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label class="block text-xs font-extrabold text-slate-300 mb-1.5">كود الطالب بالسنتر</label>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1.5">كود الطالب بالسنتر</label>
             <input id="inputStudentCode" type="text" inputmode="numeric" required placeholder="مثال: 3596"
-              class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-white font-black text-center text-base tracking-wider placeholder:text-slate-600 placeholder:font-normal" />
+              class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none text-slate-900 font-black text-center text-base tracking-wider placeholder:text-slate-400 placeholder:font-normal" />
           </div>
           <div>
-            <label class="block text-xs font-extrabold text-slate-300 mb-1.5">رقم هاتف ولي الأمر / الطالب</label>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1.5">رقم هاتف ولي الأمر / الطالب</label>
             <input id="inputVerifyPhone" type="text" inputmode="tel" required placeholder="آخر 4 أرقام أو الرقم كاملاً"
-              class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-white font-black text-center text-base tracking-wider placeholder:text-slate-600 placeholder:font-normal" />
+              class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none text-slate-900 font-black text-center text-base tracking-wider placeholder:text-slate-400 placeholder:font-normal" />
           </div>
         </div>
 
-        <div id="lookupError" class="hidden rounded-xl bg-rose-500/15 border border-rose-500/40 px-4 py-3 text-xs font-bold text-rose-300 text-center"></div>
+        <div id="lookupError" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700 text-center"></div>
 
         <button id="btnLookupSubmit" type="submit"
-          class="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-900/40 transition flex items-center justify-center gap-2">
-          <span>عرض كشف المتابعة الشامل</span>
+          class="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-teal-600 hover:from-sky-500 hover:to-teal-500 text-white font-black text-sm sm:text-base shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2">
+          <span>عرض كشف المواد والدرجات الشامل</span>
           <span>←</span>
         </button>
 
-        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span>هل أنت صاحب سنتر وتجرب المنصة؟</span>
-          <button type="button" id="btnTryDemoParent" class="text-amber-400 hover:text-amber-300 font-extrabold underline">
+        <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 font-semibold">
+          <span>ترغب في معاينة شكل التقرير قبل الاستخدام؟</span>
+          <button type="button" id="btnTryDemoParent" class="text-sky-700 hover:text-sky-900 font-black underline">
             جرّب نموذج كشف طالب تجريبي (#9999)
           </button>
         </div>
@@ -80,25 +88,24 @@
 
     <!-- Results Section -->
     <section id="reportSection" class="hidden mt-8 space-y-6">
-      <!-- Print Header -->
-      <div class="bg-gradient-to-l from-slate-900 via-slate-900 to-emerald-950/60 border border-slate-800 rounded-3xl p-6 print-card">
+      <div class="bg-gradient-to-l from-sky-50 via-white to-indigo-50 border border-sky-200 rounded-3xl p-6 shadow-md print-card">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-2 mb-1">
-              <span id="resCodeBadge" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black text-xs">#0000</span>
-              <span id="resGradeBadge" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 font-extrabold text-xs">ث3</span>
+              <span id="resCodeBadge" class="px-3 py-1 rounded-lg bg-sky-600 text-white font-mono font-black text-xs shadow-sm">#0000</span>
+              <span id="resGradeBadge" class="px-3 py-1 rounded-lg bg-indigo-100 border border-indigo-200 text-indigo-800 font-extrabold text-xs">ث3</span>
               <span id="resDemoTag" class="hidden px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px]">نموذج تجريبي</span>
             </div>
-            <h3 id="resStudentName" class="text-xl sm:text-2xl font-black text-white mt-1">—</h3>
-            <p id="resCenterSub" class="text-xs text-slate-400 mt-0.5">تقرير المتابعة الأكاديمية المعتمد</p>
+            <h3 id="resStudentName" class="text-xl sm:text-2xl font-black text-slate-900 mt-1.5">—</h3>
+            <p id="resCenterSub" class="text-xs text-slate-600 font-bold mt-0.5">تقرير المتابعة الأكاديمية المعتمد</p>
           </div>
 
           <div class="no-print flex flex-wrap items-center gap-2">
-            <select id="monthSelector" class="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-extrabold focus:border-emerald-500 focus:outline-none">
+            <select id="monthSelector" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs font-extrabold focus:border-sky-500 focus:outline-none shadow-sm">
               <option value="شهر 11 (نوفمبر)">شهر 11 (نوفمبر)</option>
               <option value="شهر 10 (أكتوبر)">شهر 10 (أكتوبر)</option>
             </select>
-            <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold transition">
+            <button type="button" onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-sm transition">
               🖨️ طباعة الكشف PDF
             </button>
           </div>
@@ -106,21 +113,21 @@
 
         <!-- KPIs -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-          <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 text-center">
-            <div class="text-[11px] text-slate-400 font-bold">المواد المسجلة</div>
-            <div id="kpiSubCount" class="text-xl font-black text-white mt-1">0</div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-3.5 text-center shadow-sm">
+            <div class="text-[11px] text-slate-500 font-bold">المواد المسجلة</div>
+            <div id="kpiSubCount" class="text-xl font-black text-slate-900 mt-1">0</div>
           </div>
-          <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 text-center">
-            <div class="text-[11px] text-slate-400 font-bold">نسبة الحضور بالشهر</div>
-            <div id="kpiAttendance" class="text-xl font-black text-emerald-400 mt-1">0%</div>
+          <div class="rounded-2xl bg-white border border-emerald-200 p-3.5 text-center shadow-sm">
+            <div class="text-[11px] text-emerald-700 font-bold">نسبة الحضور بالشهر</div>
+            <div id="kpiAttendance" class="text-xl font-black text-emerald-600 mt-1">0%</div>
           </div>
-          <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 text-center">
-            <div class="text-[11px] text-slate-400 font-bold">متوسط درجات الامتحانات</div>
-            <div id="kpiExamAvg" class="text-xl font-black text-amber-400 mt-1">—</div>
+          <div class="rounded-2xl bg-white border border-amber-200 p-3.5 text-center shadow-sm">
+            <div class="text-[11px] text-amber-700 font-bold">متوسط درجات الامتحانات</div>
+            <div id="kpiExamAvg" class="text-lg font-black text-amber-600 mt-1">—</div>
           </div>
-          <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 text-center">
-            <div class="text-[11px] text-slate-400 font-bold">حالة المصروفات بالشهر</div>
-            <div id="kpiPayments" class="text-sm font-black text-sky-400 mt-2">—</div>
+          <div class="rounded-2xl bg-white border border-sky-200 p-3.5 text-center shadow-sm">
+            <div class="text-[11px] text-sky-700 font-bold">حالة المصروفات بالشهر</div>
+            <div id="kpiPayments" class="text-sm font-black text-sky-700 mt-2">—</div>
           </div>
         </div>
       </div>
@@ -146,8 +153,8 @@
         const d = await r.json();
         if (d && d.status === 'success' && d.settings && d.settings.centerName) {
           currentCenterTitle = d.settings.centerName;
-          document.getElementById('portalCenterName').textContent = 'بوابة ولي الأمر — ' + currentCenterTitle;
-          document.title = 'بوابة متابعة ولي الأمر | ' + currentCenterTitle;
+          document.getElementById('portalCenterName').textContent = 'بوابة المتابعة — ' + currentCenterTitle;
+          document.title = 'بوابة متابعة ولي الأمر والطالب | ' + currentCenterTitle;
         }
       } catch (e) {}
     }
@@ -177,7 +184,7 @@
       container.innerHTML = '';
 
       if (subjects.length === 0) {
-        container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-400 font-bold">لا توجد مواد مسجلة حالياً لهذا الطالب.</div>';
+        container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-500 font-bold bg-white rounded-2xl border border-slate-200">لا توجد مواد مسجلة حالياً لهذا الطالب.</div>';
         return;
       }
 
@@ -194,13 +201,13 @@
         let subMax = 0;
 
         const cellsHtml = sessions.map((val, idx) => {
-          let badgeClass = 'bg-slate-900 border-slate-800 text-slate-500';
+          let badgeClass = 'bg-slate-50 border-slate-200 text-slate-400';
           let label = '—';
           if (val && val !== '_' && val !== '-') {
             totalRecorded++;
             if (val === 'غ' || val === 'غياب' || val === 'غايب') {
               subAbsent++;
-              badgeClass = 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+              badgeClass = 'bg-rose-50 border-rose-200 text-rose-700';
               label = 'غائب';
             } else if (val.includes('/')) {
               totalPresent++;
@@ -212,12 +219,12 @@
                 earnedSum += e; maxSum += m;
                 subEarned += e; subMax += m;
               }
-              badgeClass = 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+              badgeClass = 'bg-sky-50 border-sky-200 text-sky-800';
               label = val;
             } else {
               totalPresent++;
               subPresent++;
-              badgeClass = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+              badgeClass = 'bg-emerald-50 border-emerald-200 text-emerald-700';
               label = val === '✓' ? 'حاضر ✓' : val;
             }
           }
@@ -230,25 +237,25 @@
         }).join('');
 
         const payBadge = isPaid
-          ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-black">💰 خالص الشهر ✓</span>'
-          : '<span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold">⏳ لم يُسدد بعد</span>';
+          ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-black">💰 خالص الشهر ✓</span>'
+          : '<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">⏳ لم يُسدد بعد</span>';
 
         const card = document.createElement('div');
-        card.className = 'bg-slate-900/90 border border-slate-800 rounded-2xl p-5 print-card';
+        card.className = 'bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition print-card';
         card.innerHTML = `
           <div class="flex items-start justify-between gap-2 mb-3">
             <div>
-              <h4 class="text-base font-black text-white">${subName}</h4>
-              <p class="text-xs text-emerald-400 font-bold mt-0.5">${subObj.teacher || ''}</p>
+              <h4 class="text-base font-black text-slate-900">📖 ${subName}</h4>
+              <p class="text-xs text-sky-700 font-bold mt-0.5">${subObj.teacher || ''}</p>
             </div>
             ${payBadge}
           </div>
           <div class="grid grid-cols-4 gap-2 my-3">
             ${cellsHtml}
           </div>
-          <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-bold text-slate-400">
-            <span>حضور: <strong class="text-emerald-400">${subPresent}</strong> | غياب: <strong class="text-rose-400">${subAbsent}</strong></span>
-            <span>مجموع درجات الشهر: <strong class="text-amber-300">${subMax > 0 ? (subEarned + ' / ' + subMax) : 'لا توجد امتحانات مرصودة'}</strong></span>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500">
+            <span>حضور: <strong class="text-emerald-700">${subPresent}</strong> | غياب: <strong class="text-rose-600">${subAbsent}</strong></span>
+            <span>مجموع الدرجات: <strong class="text-sky-800">${subMax > 0 ? (subEarned + ' / ' + subMax + ' (' + Math.round((subEarned/subMax)*100) + '%)') : 'لا توجد امتحانات مرصودة'}</strong></span>
           </div>
         `;
         container.appendChild(card);
@@ -291,7 +298,7 @@
         errBox.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '<span>عرض كشف المتابعة الشامل</span><span>←</span>';
+        btn.innerHTML = '<span>عرض كشف المواد والدرجات الشامل</span><span>←</span>';
       }
     }
 
@@ -311,7 +318,6 @@
       performLookup('9999', '0000');
     });
 
-    // Support URL prefill ?code=9999&demo=1
     try {
       const p = new URLSearchParams(window.location.search);
       if (p.get('demo') === '1') {

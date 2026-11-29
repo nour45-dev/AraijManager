@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.1') {
+            if (k !== 'araij-manager-v7.2') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -377,11 +377,15 @@
     /* MODERN WHITE / LIGHT THEME ENGINE (PRESERVING ACCENT COLORS) */
     /* ========================================================= */
     .bg-slate-950,
+    .bg-slate-950:not(.camera-dark-box),
     .bg-slate-950\/95,
     .bg-slate-950\/90,
     .bg-slate-950\/80,
     .bg-slate-950\/70,
-    .bg-slate-950\/60,
+    .bg-slate-950\/60 {
+      background-color: #f8fafc !important;
+    }
+
     .bg-slate-900,
     .bg-slate-900\/95,
     .bg-slate-900\/90,
@@ -446,10 +450,29 @@
 
     /* Preserve white text on buttons, badges, gradients, and nav */
     /* Primary Typography on Light Surfaces */
-    h1, h2, h3, h4, h5, h6, 
-    th, td, p, label, 
-    .text-white {
+    h1, h2, h3, h4, h5, h6,
+    th, td, p, label {
       color: #0f172a;
+    }
+
+    /* Soft translucent tint badges upgraded for crisp readability on white cards */
+    .bg-amber-500\/20, .bg-amber-600\/20 { background-color: #fef3c7 !important; border-color: #fcd34d !important; color: #92400e !important; }
+    .bg-rose-500\/20, .bg-rose-600\/20 { background-color: #ffe4e6 !important; border-color: #fda4af !important; color: #be123c !important; }
+    .bg-sky-500\/20, .bg-sky-600\/20 { background-color: #e0f2fe !important; border-color: #7dd3fc !important; color: #0369a1 !important; }
+    .bg-emerald-500\/20, .bg-emerald-600\/20 { background-color: #d1fae5 !important; border-color: #6ee7b7 !important; color: #065f46 !important; }
+    .bg-indigo-500\/20, .bg-indigo-600\/20 { background-color: #e0e7ff !important; border-color: #a5b4fc !important; color: #3730a3 !important; }
+    .bg-purple-500\/20, .bg-purple-600\/20 { background-color: #f3e8ff !important; border-color: #d8b4fe !important; color: #6b21a8 !important; }
+    .bg-blue-600\/20 { background-color: #dbeafe !important; border-color: #93c5fd !important; color: #1e40af !important; }
+
+    /* Table headers unified luxury styling */
+    table thead {
+      background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+      border-bottom: 1.5px solid #e2e8f0 !important;
+    }
+    table thead th {
+      color: #334155 !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.01em;
     }
 
     #statTotalStudents {
@@ -475,6 +498,11 @@
     button.bg-teal-600, button.bg-teal-600 *,
     button.bg-purple-600, button.bg-purple-600 *,
     button.bg-amber-600, button.bg-amber-600 *,
+    button.bg-amber-500, button.bg-amber-500 *,
+    button.bg-blue-600, button.bg-blue-600 *,
+    .bg-sky-600.text-white, .bg-emerald-600.text-white, .bg-indigo-600.text-white,
+    .bg-purple-600.text-white, .bg-rose-600.text-white, .bg-blue-600.text-white,
+    #detailStudentAvatar, #toast, #toast *, #demoSandboxTopBar, #demoSandboxTopBar span:not(.text-slate-950),
     .active-nav-btn, .active-nav-btn *,
     a[class*="bg-gradient-"], a[class*="bg-gradient-"] *,
     button[class*="bg-gradient-"], button[class*="bg-gradient-"] * {
@@ -888,9 +916,9 @@
             <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
             <span>المستخدمين</span>
           </button>
-          <a href="/for-teachers" class="nav-btn bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0">
-            <i data-lucide="sparkles" class="w-4 h-4 text-amber-600"></i>
-            <span>للمدرسين: اطلب منصتك الخاصة</span>
+          <a href="/parent" target="_blank" class="nav-btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0" title="فتح بوابة استعلام ولي الأمر والطالب">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+            <span>بوابة ولي الأمر</span>
           </a>
         </nav>
 
@@ -1041,40 +1069,40 @@
         </div>
 
         <!-- Analytics Live Teaser / Showcase Banner -->
-        <div onclick="switchTab('analytics')" class="glass-panel p-6 rounded-3xl border border-purple-500/30 hover:border-purple-500/70 transition-all cursor-pointer shadow-xl bg-gradient-to-r from-purple-950/40 via-slate-900/90 to-sky-950/40 group relative overflow-hidden">
-          <div class="absolute -left-10 -bottom-10 w-44 h-44 bg-purple-500/10 rounded-full blur-2xl group-hover:scale-125 transition-transform pointer-events-none"></div>
+        <div onclick="switchTab('analytics')" class="p-6 rounded-3xl border border-indigo-200 hover:border-indigo-400 transition-all cursor-pointer shadow-md hover:shadow-xl bg-gradient-to-l from-indigo-50 via-purple-50/70 to-sky-50 group relative overflow-hidden">
+          <div class="absolute -left-10 -bottom-10 w-44 h-44 bg-purple-400/15 rounded-full blur-2xl group-hover:scale-125 transition-transform pointer-events-none"></div>
           
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
             <div class="space-y-1.5">
-              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 text-xs font-bold">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-400"></i>
-                <span>قسم جديد: مركز الإحصائيات والتحليلات الأكاديمية</span>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-xs font-extrabold">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-600"></i>
+                <span>مركز الإحصائيات والتحليلات الأكاديمية الذكي</span>
               </div>
-              <h3 class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+              <h3 class="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
                 <span>تحليل الكثافة للمدرسين ونسب البنين/البنات ولوحة شرف الأوائل</span>
-                <i data-lucide="arrow-left" class="w-5 h-5 text-purple-400 group-hover:-translate-x-1 transition-transform"></i>
+                <i data-lucide="arrow-left" class="w-5 h-5 text-purple-600 group-hover:-translate-x-1 transition-transform"></i>
               </h3>
-              <p class="text-xs text-slate-300 max-w-2xl font-medium leading-relaxed">
+              <p class="text-xs text-slate-600 max-w-2xl font-semibold leading-relaxed">
                 تعرف على أكثر المدرسين إقبالاً، وتوزيع الطلاب حسب النوع والمراحل، والطلاب الأكثر التزاماً بالحضور وأصحاب الدرجات النهائية مع رسوم بيانية ومخططات تفاعلية كاملة.
               </p>
             </div>
 
             <!-- Quick Mini Stats in Showcase -->
             <div class="flex flex-wrap items-center gap-3 shrink-0">
-              <div class="bg-slate-900/80 border border-sky-500/30 px-3.5 py-2.5 rounded-2xl text-center">
-                <div class="text-[10px] font-bold text-sky-400">👦 بنين</div>
-                <div class="text-base font-black text-white font-mono" id="dashMiniBoys">0 (0%)</div>
+              <div class="bg-white border border-sky-200 shadow-sm px-4 py-2.5 rounded-2xl text-center">
+                <div class="text-[11px] font-extrabold text-sky-700">👦 بنين</div>
+                <div class="text-base font-black text-slate-900 font-mono" id="dashMiniBoys">0 (0%)</div>
               </div>
-              <div class="bg-slate-900/80 border border-pink-500/30 px-3.5 py-2.5 rounded-2xl text-center">
-                <div class="text-[10px] font-bold text-pink-400">👧 بنات</div>
-                <div class="text-base font-black text-white font-mono" id="dashMiniGirls">0 (0%)</div>
+              <div class="bg-white border border-pink-200 shadow-sm px-4 py-2.5 rounded-2xl text-center">
+                <div class="text-[11px] font-extrabold text-pink-700">👧 بنات</div>
+                <div class="text-base font-black text-slate-900 font-mono" id="dashMiniGirls">0 (0%)</div>
               </div>
-              <div class="bg-slate-900/80 border border-amber-500/30 px-3.5 py-2.5 rounded-2xl text-center">
-                <div class="text-[10px] font-bold text-amber-400">👑 أعلى مدرس</div>
-                <div class="text-base font-black text-white truncate max-w-[130px]" id="dashMiniTopTeacher">جارِ التحميل...</div>
+              <div class="bg-white border border-amber-200 shadow-sm px-4 py-2.5 rounded-2xl text-center">
+                <div class="text-[11px] font-extrabold text-amber-700">👑 أعلى مدرس</div>
+                <div class="text-base font-black text-slate-900 truncate max-w-[140px]" id="dashMiniTopTeacher">جارِ التحميل...</div>
               </div>
-              <div class="p-3 rounded-2xl bg-purple-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-600/30 group-hover:bg-purple-500 transition-colors">
-                <span>فتح التحليلات 📊</span>
+              <div class="px-4 py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-600/25 group-hover:scale-105 transition-all" style="color:#ffffff !important;">
+                <span style="color:#ffffff !important;">فتح التحليلات 📊</span>
               </div>
             </div>
           </div>
@@ -2079,105 +2107,152 @@
   </div>
 
   <!-- ============================================================ -->
-  <!-- MODAL: PARENT REPORT CARD & WHATSAPP SENDER -->
+  <!-- MODAL: COMPREHENSIVE STUDENT & PARENT REPORT CARD + WHATSAPP -->
   <!-- ============================================================ -->
-  <div id="parentReportModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative w-full max-w-3xl bg-slate-900 rounded-3xl border border-slate-700 shadow-2xl overflow-hidden my-6 max-h-[90vh] flex flex-col">
+  <div id="parentReportModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative w-full max-w-4xl bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col">
       
-      <div class="px-6 py-4 bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 border-b border-slate-800 flex items-center justify-between">
+      <!-- Modal Header -->
+      <div class="px-5 sm:px-6 py-4 bg-gradient-to-l from-sky-50 via-white to-indigo-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 no-print">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/30">
+          <div class="p-2.5 rounded-2xl bg-sky-100 text-sky-700 border border-sky-200 shadow-sm">
             <i data-lucide="file-badge" class="w-6 h-6"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900">بطاقة التقرير الأكاديمي لولي الأمر</h3>
-            <p class="text-xs text-sky-400 font-medium">جاهز للإرسال الفوري عبر واتساب أو الطباعة</p>
+            <h3 class="text-sm sm:text-base font-black text-slate-900">التقرير الأكاديمي الشامل للطالب وولي الأمر</h3>
+            <p class="text-[11px] sm:text-xs text-sky-700 font-bold">تفصيل كامل للمواد والحصص والدرجات والترتيب والمصروفات — إرسال فوري لولي الأمر أو للطالب نفسه</p>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button onclick="closeParentReportModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer">
-            <i data-lucide="arrow-right" class="w-4 h-4 text-sky-400"></i>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="closeParentReportModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border border-slate-300 shadow-sm">
+            <i data-lucide="arrow-right" class="w-4 h-4 text-sky-600"></i>
             <span>رجوع</span>
           </button>
-          <button onclick="closeParentReportModal()" class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
+          <button onclick="closeParentReportModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
       </div>
 
-      <div class="p-6 overflow-y-auto flex-1" id="studentPrintCardWrapper">
-        <div id="studentPrintCardArea" style="border: 3px double #0284c7; outline: 1px solid #93c5fd; border-radius: 18px; padding: 22px; background: #ffffff; color: #0f172a; box-shadow: 0 4px 20px rgba(0,0,0,0.06); margin: 0 auto; max-width: 780px;">
+      <!-- Interactive Report Customization & Phone Verification Bar (No-Print) -->
+      <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2.5 text-xs shrink-0 no-print">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-600 mb-1">📅 الشهر / نطاق التقرير:</label>
+            <select id="reportMonthFilterSelect" onchange="refreshActiveStudentReportModal()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900 focus:ring-2 focus:ring-sky-500"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold text-emerald-700 mb-1">👨‍👩‍👦 رقم واتساب ولي الأمر:</label>
+            <input id="reportQuickParentPhoneInput" type="tel" placeholder="01xxxxxxxxx" onchange="syncReportEditedPhones()" class="w-full bg-white border border-emerald-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold text-indigo-700 mb-1">🎓 رقم واتساب الطالب الشخصي:</label>
+            <input id="reportQuickStudentPhoneInput" type="tel" placeholder="01xxxxxxxxx" onchange="syncReportEditedPhones()" class="w-full bg-white border border-indigo-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+              <input id="reportShowRankChk" type="checkbox" checked onchange="refreshActiveStudentReportModal()" class="w-4 h-4 rounded text-indigo-600 border-slate-300" />
+              <span>🏆 إظهار ترتيب الطالب بكل مادة</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+              <input id="reportShowPaymentChk" type="checkbox" checked onchange="refreshActiveStudentReportModal()" class="w-4 h-4 rounded text-emerald-600 border-slate-300" />
+              <span>💰 إظهار حالة سداد المصروفات</span>
+            </label>
+          </div>
+          <span class="text-[11px] text-slate-500 font-semibold">💡 يمكنك تعديل أي رقم هاتف أعلاه وسيُحفظ تلقائياً عند الإرسال</span>
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-100/70" id="studentPrintCardWrapper">
+        <div id="studentPrintCardArea" style="border: 2.5px solid #0284c7; border-radius: 20px; padding: 22px; background: #ffffff; color: #0f172a; box-shadow: 0 10px 30px rgba(2,132,199,0.08); margin: 0 auto; max-width: 820px;">
           
           <!-- Header Banner -->
-          <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+          <div style="border-bottom: 2px solid #0284c7; padding-bottom: 14px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <div style="width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(135deg, #0284c7, #4f46e5); display: flex; align-items: center; justify-content: center; color: #ffffff; font-weight: 900; font-size: 22px; box-shadow: 0 4px 10px rgba(2,132,199,0.3);">
-                أ
+              <div style="width: 52px; height: 52px; border-radius: 14px; background: #ffffff; border: 2px solid #bae6fd; padding: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(2,132,199,0.15);">
+                <img src="logo.png" alt="شعار السنتر" style="width: 100%; height: 100%; object-fit: contain;" />
               </div>
               <div>
-                <h2 style="font-size: 20px; font-weight: 900; color: #0284c7; margin: 0; line-height: 1.2;">سنتر الأرائج التعليمي</h2>
-                <p style="font-size: 11px; color: #64748b; margin: 3px 0 0 0; font-weight: bold;">تقرير المتابعة والتقييم الأكاديمي الشامل</p>
+                <h2 id="reportCenterTitle" style="font-size: 20px; font-weight: 900; color: #0369a1; margin: 0; line-height: 1.2;">سنتر الأرائج التعليمي</h2>
+                <p id="reportScopeLabel" style="font-size: 11.5px; color: #475569; margin: 3px 0 0 0; font-weight: 800;">تقرير المتابعة والتقييم الأكاديمي الشامل</p>
               </div>
             </div>
-            <div style="text-align: left; font-size: 11px; color: #475569;">
-              <div><strong>تاريخ التقرير:</strong> <span id="reportPrintDate" style="font-weight: bold; color: #0f172a;">-</span></div>
-              <div><strong>كود الطالب:</strong> <span id="reportStudentCode" style="font-family: monospace; font-weight: 900; color: #0284c7; font-size: 13px;">-</span></div>
-            </div>
-          </div>
-
-          <!-- Student Basic Info -->
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;">
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; font-size: 11px;">
-              <div>
-                <span style="color: #64748b; display: block; margin-bottom: 2px;">اسم الطالب:</span>
-                <strong id="reportStudentName" style="color: #0f172a; font-size: 13px; font-weight: 900; display: block;">-</strong>
-              </div>
-              <div>
-                <span style="color: #64748b; display: block; margin-bottom: 2px;">الصف الدراسي:</span>
-                <strong id="reportStudentGrade" style="color: #0284c7; font-size: 13px; font-weight: bold; display: block;">-</strong>
-              </div>
-              <div>
-                <span style="color: #64748b; display: block; margin-bottom: 2px;">المنطقة:</span>
-                <strong id="reportStudentArea" style="color: #334155; font-size: 12px; font-weight: bold; display: block;">-</strong>
-              </div>
-              <div>
-                <span style="color: #64748b; display: block; margin-bottom: 2px;">هاتف ولي الأمر:</span>
-                <strong id="reportParentPhone" style="color: #059669; font-size: 12px; font-family: monospace; font-weight: bold; display: block;">-</strong>
-              </div>
+            <div style="text-align: left; font-size: 11px; color: #475569; background: #f8fafc; padding: 8px 12px; border-radius: 12px; border: 1px solid #e2e8f0;">
+              <div><strong>تاريخ الإصدار:</strong> <span id="reportPrintDate" style="font-weight: 800; color: #0f172a;">-</span></div>
+              <div style="margin-top: 2px;"><strong>كود الطالب:</strong> <span id="reportStudentCode" style="font-family: monospace; font-weight: 900; color: #0284c7; font-size: 14px;">-</span></div>
             </div>
           </div>
 
-          <!-- Performance Summary Metrics (التقدير العام ونسبة الحضور فقط) -->
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; text-align: center;">
-            <div style="background: #fdf4ff; border: 1px solid #f0abfc; border-radius: 12px; padding: 12px;">
-              <span style="font-size: 11px; color: #86198f; font-weight: bold; display: block; margin-bottom: 2px;">التقدير العام للطالب</span>
-              <div id="reportOverallGradeBadge" style="font-size: 17px; font-weight: 900; color: #701a75;">
-                ممتاز
+          <!-- Student Basic Info (5 Columns) -->
+          <div style="background: linear-gradient(135deg, #f8fafc 0%, #f0f9ff 100%); border: 1px solid #cbd5e1; border-radius: 14px; padding: 12px 16px; margin-bottom: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; font-size: 11px;">
+              <div>
+                <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">اسم الطالب:</span>
+                <strong id="reportStudentName" style="color: #0f172a; font-size: 13.5px; font-weight: 900; display: block;">-</strong>
+              </div>
+              <div>
+                <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">المرحلة والشعبة:</span>
+                <strong id="reportStudentGrade" style="color: #0284c7; font-size: 12.5px; font-weight: 800; display: block;">-</strong>
+              </div>
+              <div>
+                <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">المنطقة:</span>
+                <strong id="reportStudentArea" style="color: #334155; font-size: 12px; font-weight: 800; display: block;">-</strong>
+              </div>
+              <div>
+                <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">هاتف الطالب:</span>
+                <strong id="reportStudentOwnPhone" style="color: #4f46e5; font-size: 12px; font-family: monospace; font-weight: 800; display: block;">-</strong>
+              </div>
+              <div>
+                <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">هاتف ولي الأمر:</span>
+                <strong id="reportParentPhone" style="color: #059669; font-size: 12px; font-family: monospace; font-weight: 800; display: block;">-</strong>
               </div>
             </div>
+          </div>
 
-            <div style="background: #f0f9ff; border: 1px solid #7dd3fc; border-radius: 12px; padding: 12px;">
-              <span style="font-size: 11px; color: #0369a1; font-weight: bold; display: block; margin-bottom: 2px;">نسبة الحضور والالتزام</span>
-              <div id="reportAttendanceRate" style="font-size: 17px; font-weight: 900; color: #0284c7;">
-                0%
-              </div>
+          <!-- Performance Summary Metrics (4 KPI Cards) -->
+          <div id="reportSummaryKpiGrid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; text-align: center;">
+            <div style="background: #fdf4ff; border: 1px solid #e879f9; border-radius: 12px; padding: 10px 8px;">
+              <span style="font-size: 10.5px; color: #86198f; font-weight: 800; display: block;">التقدير والدرجات</span>
+              <div id="reportOverallGradeBadge" style="font-size: 15px; font-weight: 900; color: #701a75; margin-top: 2px;">ممتاز</div>
+              <div id="reportAcademicScore" style="font-size: 10.5px; color: #86198f; font-weight: 700; margin-top: 1px;">-</div>
+            </div>
+
+            <div style="background: #f0f9ff; border: 1px solid #7dd3fc; border-radius: 12px; padding: 10px 8px;">
+              <span style="font-size: 10.5px; color: #0369a1; font-weight: 800; display: block;">نسبة الالتزام والحضور</span>
+              <div id="reportAttendanceRate" style="font-size: 16px; font-weight: 900; color: #0284c7; margin-top: 2px;">0%</div>
+              <div id="reportAttCountsSub" style="font-size: 10.5px; color: #0369a1; font-weight: 700; margin-top: 1px;">-</div>
+            </div>
+
+            <div style="background: #eef2ff; border: 1px solid #a5b4fc; border-radius: 12px; padding: 10px 8px;">
+              <span style="font-size: 10.5px; color: #3730a3; font-weight: 800; display: block;">المواد المسجلة</span>
+              <div id="reportEnrolledCount" style="font-size: 15px; font-weight: 900; color: #312e81; margin-top: 2px;">0 مواد</div>
+              <div id="reportExamsCountSub" style="font-size: 10.5px; color: #4338ca; font-weight: 700; margin-top: 1px;">-</div>
+            </div>
+
+            <div id="reportTuitionKpiCard" style="background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 12px; padding: 10px 8px;">
+              <span style="font-size: 10.5px; color: #065f46; font-weight: 800; display: block;">حالة المصروفات</span>
+              <div id="reportTuitionSummaryBadge" style="font-size: 14px; font-weight: 900; color: #047857; margin-top: 2px;">-</div>
+              <div style="font-size: 10px; color: #059669; font-weight: 700; margin-top: 1px;">اشتراك المواد بالشهر</div>
             </div>
           </div>
 
           <!-- Subjects Breakdown Table -->
           <div style="margin-bottom: 16px;">
-            <h4 style="font-size: 12px; font-weight: bold; color: #1e293b; margin: 0 0 6px 0; display: flex; align-items: center; gap: 6px;">
-              <span>📝</span> تفاصيل المواد ودرجات الحصص والامتحانات:
+            <h4 style="font-size: 12.5px; font-weight: 900; color: #0f172a; margin: 0 0 8px 0; display: flex; align-items: center; gap: 6px;">
+              <span>📚</span> بيان تفصيلي بجميع المواد المسجلة والحصص والامتحانات والترتيب:
             </h4>
-            <div style="border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+            <div style="border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden;">
               <table style="width: 100%; border-collapse: collapse; font-size: 11px; text-align: right;">
                 <thead>
-                  <tr style="background: #f1f5f9; color: #1e293b; border-bottom: 1px solid #cbd5e1; font-weight: bold;">
-                    <th style="padding: 7px 10px; border-left: 1px solid #cbd5e1;">المادة</th>
-                    <th style="padding: 7px 10px; border-left: 1px solid #cbd5e1;">المدرس المشرف</th>
-                    <th style="padding: 7px 10px; border-left: 1px solid #cbd5e1; text-align: center;">سجل الحصص والامتحانات (1 - 8)</th>
-                    <th style="padding: 7px 10px; border-left: 1px solid #cbd5e1; text-align: center;">حالة الحضور</th>
-                    <th style="padding: 7px 10px; text-align: center;">الدرجة والتقييم</th>
+                  <tr id="reportSubjectsTableHeadRow" style="background: #f1f5f9; color: #1e293b; border-bottom: 1.5px solid #cbd5e1; font-weight: 800;">
+                    <th style="padding: 8px 10px; border-left: 1px solid #cbd5e1;">المادة والمدرس</th>
+                    <th style="padding: 8px 10px; border-left: 1px solid #cbd5e1; text-align: center;">سجل الحصص والامتحانات التفصيلي</th>
+                    <th style="padding: 8px 10px; border-left: 1px solid #cbd5e1; text-align: center;">الحضور / الغياب</th>
+                    <th style="padding: 8px 10px; border-left: 1px solid #cbd5e1; text-align: center;">مجموع الدرجات والتقييم</th>
+                    <th id="reportThRank" style="padding: 8px 10px; border-left: 1px solid #cbd5e1; text-align: center;">الترتيب</th>
+                    <th id="reportThPayment" style="padding: 8px 10px; text-align: center;">المصروفات</th>
                   </tr>
                 </thead>
                 <tbody id="reportSubjectsTableBody" style="color: #334155;"></tbody>
@@ -2185,43 +2260,54 @@
             </div>
           </div>
 
-          <!-- Admin Note Box -->
-          <div style="background: #eff6ff; border: 1px solid #93c5fd; border-radius: 12px; padding: 12px; margin-bottom: 16px; font-size: 11px;">
-            <strong style="color: #1d4ed8; font-weight: bold; display: block; margin-bottom: 4px;">📌 ملاحظة إدارة المركز:</strong>
-            <p id="reportAdminNotes" style="color: #1e3a8a; margin: 0; line-height: 1.5;">
+          <!-- Admin Note Box + Online Portal Info -->
+          <div style="background: #eff6ff; border: 1px solid #93c5fd; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 11px;">
+            <strong style="color: #1d4ed8; font-weight: 900; display: block; margin-bottom: 4px;">📌 تقييم وتوصية إدارة المركز:</strong>
+            <p id="reportAdminNotes" style="color: #1e3a8a; margin: 0; line-height: 1.6; font-weight: 600;">
               نشكركم على حرصكم واهتمامكم بمستقبل الطالب. نرجو الاستمرار في المتابعة الدورية للحفاظ على أعلى مستويات التفوق.
             </p>
           </div>
 
           <!-- Signatures & Official Stamp -->
-          <div style="border-top: 1px dashed #cbd5e1; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #475569;">
-            <div><strong>إدارة السنتر:</strong> م. وفاء ناصر</div>
-            <div><strong>توقيع المشرف:</strong> ___________________</div>
-            <div><strong>ختم المركز الرسمي:</strong> ___________________</div>
+          <div style="border-top: 1px dashed #cbd5e1; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: #475569;">
+            <div><strong>إدارة المركز:</strong> <span id="reportSignCenterAdmin">م. وفاء ناصر</span></div>
+            <div><strong>بوابة المتابعة اللحظية:</strong> <span id="reportPortalUrlText" style="font-family: monospace; color: #0284c7; font-weight: 800;">/parent</span></div>
+            <div><strong>ختم وتوقيع الإشراف:</strong> ___________________</div>
           </div>
 
         </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 no-print">
-        <div class="flex items-center gap-2">
-          <button onclick="sendParentReportViaWhatsApp()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/30">
+      <!-- Dual-Recipient Action Buttons (Send to Parent + Send to Student + Copy + PDF) -->
+      <div class="p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 no-print shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="sendReportViaWhatsApp('parent')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer">
             <i data-lucide="send" class="w-4 h-4"></i>
-            <span>إرسال واتساب لولي الأمر</span>
+            <span>👨‍👩‍👦 إرسال لولي الأمر (واتساب)</span>
           </button>
-          <button onclick="copyReportText()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-2 border border-slate-700">
-            <i data-lucide="copy" class="w-4 h-4"></i>
-            <span id="copyBtnText">نسخ النص</span>
+
+          <button type="button" onclick="sendReportViaWhatsApp('student')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+            <span>🎓 إرسال للطالب نفسه (واتساب)</span>
+          </button>
+
+          <button type="button" onclick="copyReportText('parent')" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 border border-slate-300 cursor-pointer" title="نسخ التقرير بصيغة ولي الأمر">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span id="copyBtnText">نسخ لولي الأمر</span>
+          </button>
+
+          <button type="button" onclick="copyReportText('student')" class="px-3 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center gap-1.5 border border-indigo-200 cursor-pointer" title="نسخ التقرير بصيغة موجهة للطالب">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i>
+            <span id="copyStudentBtnText">نسخ للطالب</span>
           </button>
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="printStudentCardReport()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-600/20">
+          <button type="button" onclick="printStudentCardReport()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-sky-600/20 cursor-pointer">
             <i data-lucide="printer" class="w-4 h-4"></i>
-            <span>طباعة التقرير (PDF)</span>
+            <span>طباعة / PDF</span>
           </button>
-          <button onclick="closeParentReportModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-semibold">إغلاق</button>
+          <button type="button" onclick="closeParentReportModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300 cursor-pointer">إغلاق</button>
         </div>
       </div>
 
@@ -2308,9 +2394,17 @@
 
       <div class="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <button id="openReportFromDetailBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5">
+          <button id="openReportFromDetailBtn" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
             <i data-lucide="file-text" class="w-4 h-4"></i>
-            <span>تقرير ولي الأمر</span>
+            <span>التقرير الشامل</span>
+          </button>
+          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'parent')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>واتساب ولي الأمر</span>
+          </button>
+          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'student')" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+            <span>واتساب الطالب</span>
           </button>
           <button type="button" onclick="openStudentQrCardModal(activeDetailStudentCode)" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md">
             <i data-lucide="qr-code" class="w-4 h-4"></i>
@@ -3046,33 +3140,48 @@
     <div class="relative w-full max-w-2xl bg-slate-900 rounded-3xl border border-emerald-500/30 shadow-2xl overflow-hidden my-6 max-h-[90vh] flex flex-col">
       
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-gradient-to-r from-slate-950 via-emerald-950 to-slate-950 border-b border-emerald-500/20 flex items-center justify-between">
+      <div class="px-6 py-4 bg-gradient-to-l from-emerald-50 via-white to-teal-50 border-b border-slate-200 flex items-center justify-between">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
             <i data-lucide="send" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-white flex items-center gap-2">
-              <span>إرسال تقارير المتابعة عبر واتساب</span>
-              <span id="bulkModalCountBadge" class="bg-emerald-600 text-white text-xs px-2 py-0.5 rounded-full font-mono font-bold">0</span>
+            <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
+              <span>إرسال التقارير التفصيلية الجماعية عبر واتساب</span>
+              <span id="bulkModalCountBadge" class="bg-emerald-600 text-white text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0</span>
             </h3>
-            <p class="text-xs text-emerald-400/80">إرسال تقرير المتابعة الأكاديمية والدرجات لأولياء الأمور</p>
+            <p class="text-xs text-emerald-700 font-bold">اختر الإرسال لأولياء الأمور أو للطلاب أنفسهم بكشف كامل للمواد والدرجات</p>
           </div>
         </div>
-        <button onclick="closeBulkWhatsAppModal()" class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-colors">
+        <button onclick="closeBulkWhatsAppModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Modal Body -->
-      <div class="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
+      <div class="p-6 overflow-y-auto space-y-4 flex-1 text-xs">
+
+        <!-- Recipient & Month Selector Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">🎯 إرسال التقرير إلى:</label>
+            <select id="bulkWaRecipientSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900">
+              <option value="parent">👨‍👩‍👦 أولياء الأمور (أرقام أولياء الأمور)</option>
+              <option value="student">🎓 الطلاب أنفسهم (أرقام الطلاب الشخصية)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">📅 الشهر / النطاق المرسل:</label>
+            <select id="bulkWaMonthSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900"></select>
+          </div>
+        </div>
 
         <!-- Tips & Guidance Card -->
-        <div class="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3">
-          <i data-lucide="info" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5"></i>
-          <div class="space-y-1 text-slate-300 leading-relaxed">
-            <p class="font-bold text-emerald-300">كيف تعمل خاصية الإرسال المتعدد لأولياء الأمور؟</p>
-            <p>سيقوم النظام بتجهيز التقرير الأكاديمي الشامل لكل طالب برقم ولي أمره. يمكنك النقر على <strong class="text-emerald-300">«إرسال التالي»</strong> لفتح محادثة واتساب المجهزة بنص التقرير مباشرة وتأكيد الإرسال بنقرة واحدة.</p>
+        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+          <i data-lucide="info" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
+          <div class="space-y-1 text-slate-700 leading-relaxed">
+            <p class="font-extrabold text-emerald-800">كيف يعمل الإرسال السريع؟</p>
+            <p>يجهز النظام تقريراً مفصلاً بكل مواد الطالب وحصصه ودرجاته وترتيبه، ويمكنك الضغط على <strong class="text-emerald-700">«إرسال التالي»</strong> لفتح محادثة واتساب الجاهزة بنقرة واحدة.</p>
           </div>
         </div>
 
@@ -3131,20 +3240,20 @@
     <div class="relative w-full max-w-5xl bg-slate-900 rounded-3xl border border-blue-500/30 shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col">
       
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-gradient-to-r from-slate-950 via-blue-950 to-slate-950 border-b border-blue-500/20 flex items-center justify-between shrink-0">
+      <div class="px-6 py-4 bg-gradient-to-l from-sky-50 via-white to-indigo-50 border-b border-slate-200 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center border border-blue-500/30">
+          <div class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200">
             <i data-lucide="printer" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
               <span>تقرير وكشف جماعي للطلاب</span>
               <span id="collRepActiveCountBadge" class="bg-blue-600 text-white text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0 طالب</span>
             </h3>
-            <p class="text-xs text-blue-300/80">توليد كشوفات جماعية للطباعة الفورية أو التنزيل كملف PDF عالي الجودة أو الإرسال عبر واتساب</p>
+            <p class="text-xs text-blue-700 font-bold">توليد كشوفات جماعية للطباعة الفورية أو التنزيل كملف PDF عالي الجودة أو الإرسال عبر واتساب</p>
           </div>
         </div>
-        <button onclick="closeCollectiveReportModal()" class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer">
+        <button onclick="closeCollectiveReportModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -3360,7 +3469,7 @@
         </div>
 
         <!-- Camera Preview -->
-        <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border border-slate-300">
+        <div class="camera-dark-box relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border border-slate-300">
           <video id="qrScannerVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
           <div id="qrScannerPlaceholder" class="text-center p-4 space-y-2">
             <div class="text-xs font-bold text-slate-300" style="color:#cbd5e1 !important;">وجّه كاميرا الهاتف أو جهاز الباركود نحو كارنيه الطالب</div>
@@ -3387,8 +3496,8 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261129_v70"></script>
-  <script src="app.js?v=20261129_v70"></script>
+  <script src="data.js?v=20261129_v72"></script>
+  <script src="app.js?v=20261129_v72"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>

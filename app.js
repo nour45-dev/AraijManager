@@ -928,8 +928,8 @@ function renderDetailMonthTabs(student) {
   container.innerHTML = CENTER_MONTHS.map(m => {
     const isActive = m === activeDetailMonth;
     const btnCls = isActive 
-      ? 'bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/30' 
-      : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white';
+      ? 'bg-emerald-600 text-white font-extrabold shadow-md shadow-emerald-600/25' 
+      : 'bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 font-bold';
 
     return `
       <button type="button" onclick="switchDetailMonth('${student.code}', '${m}')" class="px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${btnCls}">
@@ -2767,13 +2767,19 @@ function createStudentCardHtml(student) {
         </div>
       </div>
 
-      <div class="text-[11px] text-slate-600 flex items-center justify-between pt-1 border-t border-slate-200">
-        <div class="flex items-center gap-1">
-          <i data-lucide="phone" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span class="font-mono font-semibold">${student.parentPhone || student.phone || 'غير مسجل'}</span>
+      <div class="text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="inline-flex items-center gap-1" title="هاتف ولي الأمر">
+            <span class="text-[10px] text-emerald-700 font-bold">👨‍👩‍👦</span>
+            <span class="font-mono font-bold text-slate-800">${student.parentPhone || '—'}</span>
+          </span>
+          <span class="inline-flex items-center gap-1" title="هاتف الطالب">
+            <span class="text-[10px] text-indigo-700 font-bold">🎓</span>
+            <span class="font-mono font-bold text-slate-700">${student.phone || '—'}</span>
+          </span>
         </div>
-        <div class="text-slate-500 font-medium">
-          ${m.subjectCount > 0 ? `${m.subjectCount} مواد مسجلة` : (student.specialization || 'عام')}
+        <div class="text-slate-500 font-bold">
+          ${m.subjectCount > 0 ? `${m.subjectCount} مواد` : (student.specialization || 'عام')}
         </div>
       </div>
 
@@ -2818,25 +2824,30 @@ function createStudentCardHtml(student) {
       ` : ''}
 
       <!-- Action Buttons Right on the Card -->
-      <div class="grid grid-cols-4 gap-1.5 pt-1">
-        <button onclick="openEditStudentModalDirect('${student.code}')" class="py-2 px-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-bold transition-all flex items-center justify-center gap-1 border border-amber-500/30" title="تعديل أو مسح الرقم">
-          <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-          <span>تعديل</span>
-        </button>
-
-        <button onclick="confirmDeleteStudentByCode('${student.code}')" class="py-2 px-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold transition-all flex items-center justify-center gap-1 border border-rose-500/30" title="حذف الطالب">
-          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-          <span>حذف</span>
-        </button>
-
-        <button onclick="openParentReportModal('${student.code}')" class="py-2 px-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 text-[11px] font-bold transition-all flex items-center justify-center gap-1 border border-sky-500/30" title="تقرير ولي الأمر">
-          <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+      <div class="grid grid-cols-5 gap-1.5 pt-1.5">
+        <button onclick="openParentReportModal('${student.code}')" class="py-2 px-1 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 border border-sky-200 shadow-sm" title="فتح بطاقة التقرير الشامل">
+          <i data-lucide="file-text" class="w-3.5 h-3.5 text-sky-600"></i>
           <span>التقرير</span>
         </button>
 
-        <button onclick="quickWhatsAppSend('${student.code}')" class="py-2 px-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-all flex items-center justify-center gap-1 shadow-md shadow-emerald-600/20 active:scale-95" title="إرسال واتساب">
-          <i data-lucide="send" class="w-3.5 h-3.5"></i>
-          <span>واتساب</span>
+        <button onclick="quickWhatsAppSend('${student.code}', 'parent')" class="py-2 px-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 shadow-sm active:scale-95" title="إرسال التقرير الشامل لولي الأمر عبر واتساب">
+          <i data-lucide="send" class="w-3 h-3"></i>
+          <span>ولي الأمر</span>
+        </button>
+
+        <button onclick="quickWhatsAppSend('${student.code}', 'student')" class="py-2 px-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 shadow-sm active:scale-95" title="إرسال التقرير الشامل للطالب نفسه عبر واتساب">
+          <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+          <span>للطالب</span>
+        </button>
+
+        <button onclick="openEditStudentModalDirect('${student.code}')" class="py-2 px-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold transition-all flex items-center justify-center gap-1 border border-amber-200" title="تعديل بيانات الطالب والمواد">
+          <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-600"></i>
+          <span>تعديل</span>
+        </button>
+
+        <button onclick="confirmDeleteStudentByCode('${student.code}')" class="py-2 px-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-all flex items-center justify-center gap-1 border border-rose-200" title="حذف الطالب">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-600"></i>
+          <span>حذف</span>
         </button>
       </div>
     </div>
@@ -2869,11 +2880,13 @@ function createStudentTableRowHtml(student) {
       <td class="py-3 px-4 font-bold text-teal-300">${m.attendanceRate}%</td>
       <td class="py-3 px-4 font-bold ${evalColor}">${m.gradeEvaluation}</td>
       <td class="py-3 px-4 text-center">
-        <div class="flex items-center justify-center gap-1.5">
-          <button onclick="openEditStudentModalDirect('${student.code}')" class="p-1.5 rounded-lg bg-amber-500/20 text-amber-300" title="تعديل"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></button>
-          <button onclick="confirmDeleteStudentByCode('${student.code}')" class="p-1.5 rounded-lg bg-rose-500/20 text-rose-400" title="حذف"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-          <button onclick="openParentReportModal('${student.code}')" class="p-1.5 rounded-lg bg-sky-500/20 text-sky-300" title="تقرير ولي الأمر"><i data-lucide="file-text" class="w-3.5 h-3.5"></i></button>
-          <button onclick="quickWhatsAppSend('${student.code}')" class="p-1.5 rounded-lg bg-emerald-600 text-white" title="إرسال واتساب"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>
+        <div class="flex items-center justify-center gap-1">
+          <button onclick="openParentReportModal('${student.code}')" class="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200" title="التقرير الشامل"><i data-lucide="file-text" class="w-3.5 h-3.5"></i></button>
+          <button onclick="quickWhatsAppSend('${student.code}', 'parent')" class="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white" title="إرسال واتساب لولي الأمر"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>
+          <button onclick="quickWhatsAppSend('${student.code}', 'student')" class="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white" title="إرسال واتساب للطالب نفسه"><i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i></button>
+          <button onclick="openStudentQrCardModal('${student.code}')" class="p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200" title="كارنيه QR"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i></button>
+          <button onclick="openEditStudentModalDirect('${student.code}')" class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200" title="تعديل"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></button>
+          <button onclick="confirmDeleteStudentByCode('${student.code}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200" title="حذف"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       </td>
     </tr>
@@ -2968,10 +2981,10 @@ function renderAttendanceMatrix() {
           const isAbsent = val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب';
           const isScore = val.includes('/') || (!isNaN(parseFloat(val)) && val !== '');
 
-          const btnClass = isPresent ? 'bg-emerald-500 text-white font-bold shadow' :
-                           isAbsent ? 'bg-rose-500 text-white font-bold shadow' :
-                           isScore ? 'bg-sky-500 text-white font-bold shadow' :
-                           'bg-slate-800 hover:bg-slate-700 text-slate-500';
+          const btnClass = isPresent ? 'bg-emerald-500 text-white font-bold shadow-sm' :
+                           isAbsent ? 'bg-rose-500 text-white font-bold shadow-sm' :
+                           isScore ? 'bg-sky-600 text-white font-bold shadow-sm' :
+                           'bg-slate-100 hover:bg-sky-50 text-slate-500 hover:text-sky-700 border border-slate-200 font-semibold';
 
           return `
             <td class="p-1.5 text-center">
@@ -3099,11 +3112,13 @@ function openStudentDetailModal(code, pushToHistory = true) {
               ${sessions.map((score, idx) => {
                 const val = score && score.trim() !== '' ? score : '-';
                 const isAbsent = val === '0' || val === 'غائب' || val === 'غ';
-                const isPresent = val !== '-' && !isAbsent;
+                const isExamScore = val !== '-' && !isAbsent && (val.includes('/') || !isNaN(parseFloat(val)));
+                const isPresent = val !== '-' && !isAbsent && !isExamScore;
                 
-                const badgeClass = isPresent ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/30' :
-                                   isAbsent ? 'bg-rose-500/20 text-rose-300 border-rose-500/30 hover:bg-rose-500/30' :
-                                   'bg-slate-800 text-slate-500 border-slate-700/50 hover:bg-slate-700/60';
+                const badgeClass = isExamScore ? 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100 shadow-sm' :
+                                   isPresent ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-sm' :
+                                   isAbsent ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100 shadow-sm' :
+                                   'bg-slate-50 text-slate-500 border-slate-200 hover:bg-sky-50 hover:border-sky-200';
 
                 return `
                   <button type="button" onclick="openSessionEditor('${student.code}', '${subName}', ${idx}, '${val}', '${activeDetailMonth}')" class="rounded-xl p-2 text-center border ${badgeClass} cursor-pointer transition-all active:scale-95" title="رصد ${activeDetailMonth} - حصة ${idx + 1}">
@@ -5854,6 +5869,379 @@ function printGeneratedReport() {
 // 16. PARENT REPORT CARD & WHATSAPP
 // ====================================================
 
+function extractMonthSessionsForReport(subObj, monthScope) {
+  if (!subObj) return [];
+  if (monthScope === 'ALL_MONTHS') {
+    const out = [];
+    const monthsObj = subObj.months || {};
+    const orderedMonths = ['شهر 10 (أكتوبر)', 'شهر 11 (نوفمبر)', 'شهر 12 (ديسمبر)', 'شهر 1 (يناير)', 'شهر 2 (فبراير)', 'شهر 3 (مارس)', 'شهر 4 (أبريل)', 'شهر 5 (مايو)'];
+    let foundAny = false;
+    orderedMonths.forEach(mKey => {
+      const arr = monthsObj[mKey];
+      if (Array.isArray(arr) && arr.some(v => v && String(v).trim() && v !== '_' && v !== '-')) {
+        foundAny = true;
+        const shortM = mKey.replace(/\s*\([^)]*\)/, '').replace('شهر ', 'ش');
+        arr.forEach((v, idx) => {
+          const val = (v || '').trim();
+          if (val && val !== '_' && val !== '-') {
+            out.push({ label: `${shortM}ح${idx + 1}`, val });
+          }
+        });
+      }
+    });
+    if (!foundAny && Array.isArray(subObj.sessions)) {
+      subObj.sessions.forEach((v, idx) => {
+        const val = (v || '').trim();
+        if (val && val !== '_' && val !== '-') out.push({ label: `ح${idx + 1}`, val });
+      });
+    }
+    return out;
+  }
+
+  let rawArr = null;
+  if (subObj.months && Array.isArray(subObj.months[monthScope])) {
+    rawArr = subObj.months[monthScope];
+  } else if (Array.isArray(subObj.sessions)) {
+    rawArr = subObj.sessions;
+  } else {
+    rawArr = [];
+  }
+  return Array.from({ length: 8 }, (_, idx) => ({
+    label: `ح${idx + 1}`,
+    val: rawArr[idx] ? String(rawArr[idx]).trim() : ''
+  }));
+}
+
+function scoreSessionsStats(sessionItems) {
+  let subScore = 0;
+  let subMax = 0;
+  let attended = 0;
+  let absent = 0;
+  let totalRecorded = 0;
+  const examsList = [];
+
+  (sessionItems || []).forEach(item => {
+    const val = (item.val || '').trim();
+    if (!val || val === '_' || val === '-') return;
+    totalRecorded++;
+    if (val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب') {
+      absent++;
+    } else if (val === '✓' || val === 'حاضر' || val === 'حضر') {
+      attended++;
+    } else if (val.includes('/')) {
+      attended++;
+      const parts = val.split('/');
+      const e = parseFloat(parts[0]);
+      const m = parseFloat(parts[1]);
+      if (!isNaN(e) && !isNaN(m) && m > 0) {
+        subScore += e;
+        subMax += m;
+        examsList.push(`${item.label}(${val})`);
+      }
+    } else {
+      const num = parseFloat(val);
+      attended++;
+      if (!isNaN(num)) {
+        subScore += num;
+        subMax += 20;
+        examsList.push(`${item.label}(${num}/20)`);
+      }
+    }
+  });
+
+  const attPct = totalRecorded > 0 ? Math.round((attended / totalRecorded) * 100) : 100;
+  const scorePct = subMax > 0 ? Math.round((subScore / subMax) * 100) : null;
+  return { subScore, subMax, scorePct, attended, absent, totalRecorded, attPct, examsList };
+}
+
+function computeStudentSubjectRankInGrade(student, subjectName, teacherName, monthScope) {
+  if (!student || !subjectName) return null;
+  const canonTarget = canonicalSubjectName(subjectName) || subjectName;
+  const peers = [];
+
+  (allStudents || []).forEach(peer => {
+    if (!peer || peer.grade !== student.grade || !peer.academicSubjects) return;
+    const peerSub = getEnrolledSubjectData(peer.academicSubjects, canonTarget) || peer.academicSubjects[subjectName];
+    if (!peerSub || !peerSub.teacher) return;
+    if (teacherName && cleanTeacherName(peerSub.teacher, canonTarget) !== cleanTeacherName(teacherName, canonTarget)) {
+      return;
+    }
+    const items = extractMonthSessionsForReport(peerSub, monthScope);
+    const stStats = scoreSessionsStats(items);
+    if (stStats.subMax > 0) {
+      peers.push({
+        code: String(peer.code).trim(),
+        score: stStats.subScore,
+        pct: stStats.scorePct || 0,
+        attended: stStats.attended
+      });
+    }
+  });
+
+  if (peers.length === 0) return null;
+  peers.sort((a, b) => (b.score - a.score) || (b.pct - a.pct) || (b.attended - a.attended));
+  const idx = peers.findIndex(p => p.code === String(student.code).trim());
+  if (idx === -1) return null;
+  return { rank: idx + 1, totalPeers: peers.length };
+}
+
+function computeComprehensiveStudentReportData(student, monthScope) {
+  const scope = monthScope || currentActiveMonth || 'شهر 11 (نوفمبر)';
+  const subjectsMap = student.academicSubjects || {};
+  const subKeys = Object.keys(subjectsMap).filter(k => subjectsMap[k] && subjectsMap[k].teacher);
+
+  let grandScore = 0;
+  let grandMax = 0;
+  let grandAttended = 0;
+  let grandAbsent = 0;
+  let grandRecorded = 0;
+  let grandExamsCount = 0;
+  let paidCount = 0;
+
+  const subjectRows = subKeys.map(subName => {
+    const subObj = subjectsMap[subName];
+    const teacher = cleanTeacherName(subObj.teacher, subName) || subObj.teacher || 'مدرس المادة';
+    const sessionItems = extractMonthSessionsForReport(subObj, scope);
+    const stats = scoreSessionsStats(sessionItems);
+    const rankInfo = computeStudentSubjectRankInGrade(student, subName, teacher, scope);
+
+    const checkMonthForPay = scope === 'ALL_MONTHS' ? (currentActiveMonth || 'شهر 11 (نوفمبر)') : scope;
+    const isPaid = Boolean(subObj.paidMonths && subObj.paidMonths[checkMonthForPay] === 'paid');
+    if (isPaid) paidCount++;
+
+    grandScore += stats.subScore;
+    grandMax += stats.subMax;
+    grandAttended += stats.attended;
+    grandAbsent += stats.absent;
+    grandRecorded += stats.totalRecorded;
+    grandExamsCount += stats.examsList.length;
+
+    let evalLabel = 'منتظم بالحضور ✅';
+    let badgeStyle = 'color: #059669 !important; background: #ecfdf5 !important; border: 1px solid #a7f3d0;';
+    if (stats.subMax > 0) {
+      const p = stats.scorePct;
+      if (p >= 85) {
+        evalLabel = `ممتاز (${stats.subScore}/${stats.subMax} • ${p}%) 🌟`;
+        badgeStyle = 'color: #15803d !important; background: #dcfce7 !important; border: 1px solid #86efac;';
+      } else if (p >= 75) {
+        evalLabel = `جيد جداً (${stats.subScore}/${stats.subMax} • ${p}%) ✨`;
+        badgeStyle = 'color: #0369a1 !important; background: #e0f2fe !important; border: 1px solid #7dd3fc;';
+      } else if (p >= 65) {
+        evalLabel = `جيد (${stats.subScore}/${stats.subMax} • ${p}%) 👍`;
+        badgeStyle = 'color: #4338ca !important; background: #eef2ff !important; border: 1px solid #a5b4fc;';
+      } else if (p >= 50) {
+        evalLabel = `مقبول (${stats.subScore}/${stats.subMax} • ${p}%)`;
+        badgeStyle = 'color: #b45309 !important; background: #fef3c7 !important; border: 1px solid #fcd34d;';
+      } else {
+        evalLabel = `يحتاج متابعة (${stats.subScore}/${stats.subMax} • ${p}%) ⚠️`;
+        badgeStyle = 'color: #be123c !important; background: #ffe4e6 !important; border: 1px solid #fda4af;';
+      }
+    } else if (stats.absent > 0) {
+      evalLabel = `غياب (${stats.absent} حصة) ⚠️`;
+      badgeStyle = 'color: #be123c !important; background: #ffe4e6 !important; border: 1px solid #fda4af;';
+    } else if (stats.attended > 0) {
+      evalLabel = `حضور منتظم (${stats.attended} حصص) 🌟`;
+    }
+
+    return {
+      subName,
+      teacher,
+      sessionItems,
+      stats,
+      rankInfo,
+      isPaid,
+      checkMonthForPay,
+      evalLabel,
+      badgeStyle
+    };
+  });
+
+  const grandAttPct = grandRecorded > 0 ? Math.round((grandAttended / grandRecorded) * 100) : (student._metrics?.attendanceRate ?? 100);
+  const grandScorePct = grandMax > 0 ? Math.round((grandScore / grandMax) * 100) : null;
+
+  let overallEval = student._metrics?.gradeEvaluation || 'منتظم';
+  if (grandScorePct !== null) {
+    overallEval = grandScorePct >= 85 ? 'ممتاز 🌟' : grandScorePct >= 75 ? 'جيد جداً ✨' : grandScorePct >= 65 ? 'جيد 👍' : grandScorePct >= 50 ? 'مقبول' : 'يحتاج متابعة ⚠️';
+  } else if (grandRecorded > 0) {
+    overallEval = grandAbsent === 0 ? 'ملتزم جداً 🌟' : (grandAttPct >= 75 ? 'منتظم ✅' : 'يحتاج متابعة ⚠️');
+  }
+
+  return {
+    scope,
+    scopeDisplay: scope === 'ALL_MONTHS' ? 'التقرير التراكمي الشامل (جميع الشهور)' : scope,
+    subjectRows,
+    grandScore,
+    grandMax,
+    grandScorePct,
+    grandAttended,
+    grandAbsent,
+    grandRecorded,
+    grandAttPct,
+    grandExamsCount,
+    paidCount,
+    totalSubjects: subjectRows.length,
+    overallEval
+  };
+}
+
+function populateReportModalMonthSelect() {
+  const sel = document.getElementById('reportMonthFilterSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  const opts = [
+    ...CENTER_MONTHS.map(m => `<option value="${m}">${m}</option>`),
+    `<option value="ALL_MONTHS">📊 كل الشهور المجمعة (تقرير تراكمي شامل)</option>`
+  ];
+  sel.innerHTML = opts.join('');
+  if (prev && (prev === 'ALL_MONTHS' || CENTER_MONTHS.includes(prev))) {
+    sel.value = prev;
+  } else {
+    sel.value = currentActiveMonth || 'شهر 11 (نوفمبر)';
+  }
+}
+
+function syncReportEditedPhones() {
+  if (!activeReportStudent) return;
+  const pIn = document.getElementById('reportQuickParentPhoneInput');
+  const sIn = document.getElementById('reportQuickStudentPhoneInput');
+  let changed = false;
+  if (pIn) {
+    const v = convertArabicDigitsToEnglish(pIn.value).trim();
+    if (v !== (activeReportStudent.parentPhone || '')) {
+      activeReportStudent.parentPhone = v;
+      changed = true;
+    }
+  }
+  if (sIn) {
+    const v = convertArabicDigitsToEnglish(sIn.value).trim();
+    if (v !== (activeReportStudent.phone || '')) {
+      activeReportStudent.phone = v;
+      changed = true;
+    }
+  }
+  if (changed) {
+    const elOwn = document.getElementById('reportStudentOwnPhone');
+    const elPar = document.getElementById('reportParentPhone');
+    if (elOwn) elOwn.textContent = activeReportStudent.phone || 'غير مسجل';
+    if (elPar) elPar.textContent = activeReportStudent.parentPhone || 'غير مسجل';
+    rebuildStudentSummaries(activeReportStudent);
+    saveStudentOverride(activeReportStudent, true);
+    if (!window.IS_DEMO_MODE) {
+      sendToRailwayServer('update_student', { student: activeReportStudent });
+    }
+  }
+}
+window.syncReportEditedPhones = syncReportEditedPhones;
+
+function refreshActiveStudentReportModal() {
+  if (!activeReportStudent) return;
+  const student = activeReportStudent;
+  const monthScope = document.getElementById('reportMonthFilterSelect')?.value || currentActiveMonth;
+  const showRank = document.getElementById('reportShowRankChk') ? document.getElementById('reportShowRankChk').checked : true;
+  const showPay = document.getElementById('reportShowPaymentChk') ? document.getElementById('reportShowPaymentChk').checked : true;
+
+  const rep = computeComprehensiveStudentReportData(student, monthScope);
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt('reportCenterTitle', cName);
+  setTxt('reportScopeLabel', `تقرير المتابعة والتقييم الأكاديمي الشامل • ${rep.scopeDisplay}`);
+  setTxt('reportPrintDate', today);
+  setTxt('reportStudentCode', `#${student.code}`);
+  setTxt('reportStudentName', student.name || '-');
+  setTxt('reportStudentGrade', `${student.grade || 'ثانوي'}${student.specialization ? ' • ' + student.specialization : ''}`);
+  setTxt('reportStudentArea', student.area || 'غير محدد');
+  setTxt('reportStudentOwnPhone', student.phone || 'غير مسجل');
+  setTxt('reportParentPhone', student.parentPhone || 'غير مسجل');
+  setTxt('reportPortalUrlText', `${window.location.origin}/parent (كود: #${student.code})`);
+
+  setTxt('reportOverallGradeBadge', rep.overallEval);
+  setTxt('reportAcademicScore', rep.grandMax > 0 ? `المجموع: ${rep.grandScore} / ${rep.grandMax} (${rep.grandScorePct}%)` : 'متابعة حضور وانتظام');
+  setTxt('reportAttendanceRate', `${rep.grandAttPct}%`);
+  setTxt('reportAttCountsSub', `${rep.grandAttended} حضور • ${rep.grandAbsent} غياب`);
+  setTxt('reportEnrolledCount', `${rep.totalSubjects} مواد`);
+  setTxt('reportExamsCountSub', rep.grandExamsCount > 0 ? `${rep.grandExamsCount} امتحان مرصود` : 'سجل حصص منتظم');
+  setTxt('reportTuitionSummaryBadge', rep.totalSubjects > 0 ? `${rep.paidCount} من ${rep.totalSubjects} خالص` : '-');
+
+  const tuitionCard = document.getElementById('reportTuitionKpiCard');
+  const kpiGrid = document.getElementById('reportSummaryKpiGrid');
+  if (tuitionCard && kpiGrid) {
+    tuitionCard.style.display = showPay ? 'block' : 'none';
+    kpiGrid.style.gridTemplateColumns = showPay ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)';
+  }
+
+  const thRank = document.getElementById('reportThRank');
+  const thPay = document.getElementById('reportThPayment');
+  if (thRank) thRank.style.display = showRank ? '' : 'none';
+  if (thPay) thPay.style.display = showPay ? '' : 'none';
+
+  const tableBody = document.getElementById('reportSubjectsTableBody');
+  if (tableBody) {
+    const colSpan = 4 + (showRank ? 1 : 0) + (showPay ? 1 : 0);
+    if (rep.subjectRows.length === 0) {
+      tableBody.innerHTML = `<tr><td colspan="${colSpan}" style="padding: 14px; text-align: center; color: #64748b; font-weight: 700;">لا توجد مواد مفصلة مسجلة حالياً لهذا الطالب.</td></tr>`;
+    } else {
+      tableBody.innerHTML = rep.subjectRows.map(row => {
+        const badges = row.sessionItems.map(item => {
+          const val = (item.val || '').trim();
+          if (!val || val === '_' || val === '-') {
+            return `<span style="display:inline-block; margin:1px; padding:2px 5px; border-radius:6px; font-size:9.5px; background:#f1f5f9; color:#94a3b8; border:1px solid #e2e8f0;">${item.label}:-</span>`;
+          }
+          if (val === '✓' || val === 'حاضر' || val === 'حضر') {
+            return `<span style="display:inline-block; margin:1px; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; background:#ecfdf5; color:#059669; border:1px solid #a7f3d0;">${item.label}:✓</span>`;
+          }
+          if (val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب') {
+            return `<span style="display:inline-block; margin:1px; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">${item.label}:غ</span>`;
+          }
+          return `<span style="display:inline-block; margin:1px; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; background:#f0f9ff; color:#0284c7; border:1px solid #bae6fd;">${item.label}:${val}</span>`;
+        }).join('');
+
+        const attText = row.stats.totalRecorded > 0
+          ? `<span style="color:#059669;font-weight:800;">${row.stats.attended} حضور</span> / <span style="color:${row.stats.absent > 0 ? '#dc2626' : '#64748b'};font-weight:800;">${row.stats.absent} غياب</span><div style="font-size:9.5px;color:#64748b;">التزام ${row.stats.attPct}%</div>`
+          : `<span style="color:#64748b;">بانتظار الرصد</span>`;
+
+        const rankHtml = row.rankInfo
+          ? `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-weight:900; font-size:10.5px;">${row.rankInfo.rank === 1 ? '🥇 الأول' : row.rankInfo.rank === 2 ? '🥈 الثاني' : row.rankInfo.rank === 3 ? '🥉 الثالث' : '#' + row.rankInfo.rank} <span style="font-weight:700;font-size:9.5px;">من ${row.rankInfo.totalPeers}</span></span>`
+          : `<span style="color:#94a3b8;font-size:10px;">—</span>`;
+
+        const payHtml = row.isPaid
+          ? `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#dcfce7; color:#166534; border:1px solid #86efac; font-weight:800; font-size:10px;">💰 خالص ✓</span>`
+          : `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#fffbeb; color:#92400e; border:1px solid #fde68a; font-weight:700; font-size:10px;">⏳ غير مسدد</span>`;
+
+        return `
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 8px 10px; border-left: 1px solid #e2e8f0;">
+              <div style="font-weight: 900; color: #0369a1; font-size: 12px;">${row.subName}</div>
+              <div style="font-size: 10.5px; color: #475569; font-weight: 700;">${row.teacher}</div>
+            </td>
+            <td style="padding: 8px 8px; border-left: 1px solid #e2e8f0; text-align: center; font-family: monospace;">${badges || '-'}</td>
+            <td style="padding: 8px 8px; border-left: 1px solid #e2e8f0; text-align: center;">${attText}</td>
+            <td style="padding: 8px 8px; border-left: 1px solid #e2e8f0; text-align: center;">
+              <span style="padding: 3px 8px; border-radius: 8px; display: inline-block; font-weight: 800; font-size: 10.5px; ${row.badgeStyle}">${row.evalLabel}</span>
+            </td>
+            ${showRank ? `<td style="padding: 8px 8px; border-left: 1px solid #e2e8f0; text-align: center;">${rankHtml}</td>` : ''}
+            ${showPay ? `<td style="padding: 8px 8px; text-align: center;">${payHtml}</td>` : ''}
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  const isWeak = rep.grandAbsent >= 2 || (rep.grandAttPct < 65 && rep.grandRecorded > 0) || (rep.grandScorePct !== null && rep.grandScorePct < 55);
+  const isExcellent = (rep.grandScorePct !== null && rep.grandScorePct >= 85) || (rep.grandAttPct >= 95 && rep.grandRecorded >= 3);
+  let noteText = '';
+  if (isWeak) {
+    noteText = `⚠️ نحيطكم علماً بأن الطالب/ة (${student.name}) بحاجة إلى مزيد من المتابعة والانتظام في حضور الحصص ومراجعة الامتحانات الدورية لرفع مستواه الأكاديمي خلال الفترة القادمة.`;
+  } else if (isExcellent) {
+    noteText = `🌟 نفخر بالمستوى الأكاديمي المتميز للطالب/ة (${student.name}) والتزامه الرائع في الحضور والامتحانات. نرجو استمرار التشجيع للحفاظ على صدارة الأوائل بإذن الله.`;
+  } else {
+    noteText = `👍 يسير الطالب/ة (${student.name}) بمستوى طيب ومنتظم في مواده الدراسية، ونتطلع لمزيد من التفوق وحصد الدرجات النهائية في الامتحانات القادمة.`;
+  }
+  setTxt('reportAdminNotes', noteText);
+}
+window.refreshActiveStudentReportModal = refreshActiveStudentReportModal;
+
 function openParentReportModal(code, pushToHistory = true, fromDetail = false) {
   const student = allStudents.find(s => String(s.code).trim() === String(code).trim());
   if (!student) return;
@@ -5865,138 +6253,14 @@ function openParentReportModal(code, pushToHistory = true, fromDetail = false) {
   }
 
   activeReportStudent = student;
-  const m = student._metrics;
+  populateReportModalMonthSelect();
 
-  const today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
-  const elDate = document.getElementById('reportPrintDate');
-  const elCode = document.getElementById('reportStudentCode');
-  const elName = document.getElementById('reportStudentName');
-  const elGrade = document.getElementById('reportStudentGrade');
-  const elArea = document.getElementById('reportStudentArea');
-  const elParentPhone = document.getElementById('reportParentPhone');
-  const elGradeBadge = document.getElementById('reportOverallGradeBadge');
-  const elScore = document.getElementById('reportAcademicScore');
-  const elAttRate = document.getElementById('reportAttendanceRate');
+  const pIn = document.getElementById('reportQuickParentPhoneInput');
+  const sIn = document.getElementById('reportQuickStudentPhoneInput');
+  if (pIn) pIn.value = student.parentPhone || '';
+  if (sIn) sIn.value = student.phone || '';
 
-  if (elDate) elDate.textContent = today;
-  if (elCode) elCode.textContent = student.code;
-  if (elName) elName.textContent = student.name;
-  if (elGrade) elGrade.textContent = student.grade || 'غير محدد';
-  if (elArea) elArea.textContent = student.area || 'غير محدد';
-  if (elParentPhone) elParentPhone.textContent = student.parentPhone || student.phone || 'غير مسجل';
-
-  if (elGradeBadge) elGradeBadge.textContent = m.gradeEvaluation;
-  if (elScore) elScore.textContent = m.academicPct !== null ? `${m.academicPct}%` : 'مسجل';
-  if (elAttRate) elAttRate.textContent = `${m.attendanceRate}%`;
-
-  const tableBody = document.getElementById('reportSubjectsTableBody');
-  const subjects = student.academicSubjects || {};
-  const subKeys = Object.keys(subjects);
-
-  if (tableBody) {
-    if (subKeys.length === 0) {
-      tableBody.innerHTML = `
-        <tr>
-          <td colspan="5" class="p-3 text-center text-slate-400">
-            المواد مسجلة بالقاعدة الرئيسية (التقييم قائم على المتابعة والانتظام).
-          </td>
-        </tr>
-      `;
-    } else {
-      tableBody.innerHTML = subKeys.map(subName => {
-        const sub = subjects[subName];
-        const sessions = sub.sessions || [];
-        
-        let subScore = 0;
-        let subMax = 0;
-        let attended = 0;
-        let absent = 0;
-        let totalRecorded = 0;
-
-        const sessionBadges = sessions.map((s, idx) => {
-          const val = (s || '').trim();
-          if (!val) return `<span class="inline-block px-1 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500">-</span>`;
-          totalRecorded++;
-          if (val === '✓' || val === 'حاضر') {
-            attended++;
-            return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-emerald-600/30 text-emerald-400 font-bold border border-emerald-500/30" style="color: #059669 !important; background: #ecfdf5 !important;">ح${idx+1}:✓</span>`;
-          } else if (val === 'غ' || val === 'غائب') {
-            absent++;
-            return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-rose-600/30 text-rose-400 font-bold border border-rose-500/30" style="color: #dc2626 !important; background: #fef2f2 !important;">ح${idx+1}:غ</span>`;
-          } else {
-            attended++;
-            const parts = val.split('/');
-            if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
-              subScore += parseFloat(parts[0]);
-              subMax += parseFloat(parts[1]);
-            }
-            return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-sky-600/30 text-sky-300 font-bold border border-sky-500/30" style="color: #0284c7 !important; background: #f0f9ff !important;">ح${idx+1}:${val}</span>`;
-          }
-        }).join(' ');
-
-        // Calculate subject evaluation level
-        let subLevel = 'منتظم بالحضور ✅';
-        let subBadgeStyle = 'color: #059669 !important; background: #ecfdf5 !important;';
-        
-        if (subMax > 0) {
-          const pct = Math.round((subScore / subMax) * 100);
-          if (pct >= 85) {
-            subLevel = `ممتاز (${subScore}/${subMax} - ${pct}%) 🌟`;
-            subBadgeStyle = 'color: #15803d !important; background: #dcfce7 !important;';
-          } else if (pct >= 75) {
-            subLevel = `جيد جداً (${subScore}/${subMax} - ${pct}%) ✨`;
-            subBadgeStyle = 'color: #0284c7 !important; background: #e0f2fe !important;';
-          } else if (pct >= 65) {
-            subLevel = `جيد (${subScore}/${subMax} - ${pct}%) 👍`;
-            subBadgeStyle = 'color: #4f46e5 !important; background: #eef2ff !important;';
-          } else if (pct >= 50) {
-            subLevel = `مقبول (${subScore}/${subMax} - ${pct}%)`;
-            subBadgeStyle = 'color: #b45309 !important; background: #fef3c7 !important;';
-          } else {
-            subLevel = `بحاجة لمتابعة (${subScore}/${subMax} - ${pct}%) ⚠️`;
-            subBadgeStyle = 'color: #b91c1c !important; background: #fee2e2 !important;';
-          }
-        } else if (absent > 0) {
-          subLevel = `غياب (${absent} حصة) ⚠️`;
-          subBadgeStyle = 'color: #b91c1c !important; background: #fee2e2 !important;';
-        } else if (attended > 0) {
-          subLevel = `حضور كامل (${attended} حصص) 🌟`;
-          subBadgeStyle = 'color: #15803d !important; background: #dcfce7 !important;';
-        }
-
-        const attStatusText = totalRecorded > 0 ? (absent === 0 ? `حضور تام (${attended} من ${totalRecorded}) 🌟` : `${attended} حضور / ${absent} غياب`) : 'منتظم';
-
-        return `
-          <tr class="hover:bg-slate-800/40">
-            <td class="p-2.5 font-bold text-sky-400" style="color: #0284c7 !important;">${subName}</td>
-            <td class="p-2.5 text-slate-300" style="color: #334155 !important;">${sub.teacher || 'مدرس المادة'}</td>
-            <td class="p-2.5 text-center font-mono">${sessionBadges}</td>
-            <td class="p-2.5 text-center font-semibold text-slate-200" style="color: #0f172a !important;">${attStatusText}</td>
-            <td class="p-2.5 text-center font-bold text-xs"><span class="px-2 py-1 rounded-lg inline-block" style="${subBadgeStyle}">${subLevel}</span></td>
-          </tr>
-        `;
-      }).join('');
-    }
-  }
-
-  // SMART POSITIVE / WARNING ADMIN NOTE
-  let noteText = '';
-  const isWeak = m.totalAbsent >= 2 || (m.attendanceRate < 60 && m.totalRecordedSessions > 0) || m.gradeEvaluation === "ضعيف";
-  const isExcellent = m.gradeEvaluation === "ممتاز" || (m.academicPct && m.academicPct >= 85);
-  const isVeryGood = m.gradeEvaluation === "جيد جدًا" || (m.academicPct && m.academicPct >= 75);
-
-  if (isWeak) {
-    noteText = `⚠️ نحيطكم علماً بأن الطالب/ة (${student.name}) بحاجة إلى مزيد من الاهتمام والمتابعة الدورية بحضور الحصص ومراجعة الواجبات أولاً بأول لرفع المستوى.`;
-  } else if (isExcellent) {
-    noteText = `✨ يسعدنا إفادتكم بأن الطالب/ة (${student.name}) يسير بمستوى أكاديمي ممتاز ومتفوق، ونشيد بالتزامه وانضباطه العالي في الحصص. نرجو مواصلة الدعم والتحفيز للحفاظ على هذا التميز دائماً بإذن الله.`;
-  } else if (isVeryGood) {
-    noteText = `🌟 مستوى الطالب/ة (${student.name}) جيد جداً ومستقر، ويظهر حرصاً كبيراً في المتابعة والحضور. نتمنى له مزيداً من التقدم والتفوق المستمر.`;
-  } else {
-    noteText = `👍 يسعدنا إفادتكم بالتزام الطالب/ة (${student.name}) وحضوره المنتظم لكافة الحصص والمتابعة المستمرة، متمنين له دوام التقدم والنجاح والتفوق دائماً.`;
-  }
-
-  const elNotes = document.getElementById('reportAdminNotes');
-  if (elNotes) elNotes.textContent = noteText;
+  refreshActiveStudentReportModal();
 
   document.getElementById('parentReportModal')?.classList.remove('hidden');
   if (pushToHistory) {
@@ -6031,123 +6295,185 @@ function printStudentCardReport() {
     return;
   }
 
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
   if (activeReportStudent) {
-    logActivity('طباعة تقرير ولي أمر', `تمت طباعة التقرير الأكاديمي للطالب (${activeReportStudent.name})`, activeReportStudent.code, activeReportStudent.name);
+    logActivity('طباعة تقرير أكاديمي شامل', `تمت طباعة التقرير الشامل للطالب (${activeReportStudent.name})`, activeReportStudent.code, activeReportStudent.name);
   }
 
-  const title = `تقرير متابعة الطالب (${activeReportStudent ? activeReportStudent.name : ''}) - سنتر الأرائج`;
+  const title = `تقرير متابعة الطالب (${activeReportStudent ? activeReportStudent.name : ''}) - ${cName}`;
   printHtmlContent(printContent.innerHTML, title, 'portrait');
 }
 
-function buildWhatsAppReportMessage(student) {
-  const m = student._metrics;
+function buildWhatsAppReportMessage(student, recipientType = 'parent', customOpts = {}) {
+  const monthScope = customOpts.monthScope || document.getElementById('reportMonthFilterSelect')?.value || currentActiveMonth || 'شهر 11 (نوفمبر)';
+  const showRank = customOpts.showRank !== undefined
+    ? customOpts.showRank
+    : (document.getElementById('reportShowRankChk') ? document.getElementById('reportShowRankChk').checked : true);
+  const showPay = customOpts.showPay !== undefined
+    ? customOpts.showPay
+    : (document.getElementById('reportShowPaymentChk') ? document.getElementById('reportShowPaymentChk').checked : true);
+
+  const rep = computeComprehensiveStudentReportData(student, monthScope);
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
   const today = new Date().toLocaleDateString('ar-EG');
+  const portalUrl = `${window.location.origin}/parent`;
+  const isStudentTarget = recipientType === 'student';
 
-  let text = `🌟 *تقرير المتابعة الأكاديمية - سنتر الأرائج التعليمي* 🌟\n`;
+  let text = '';
+  if (isStudentTarget) {
+    text += `🎓 *تقرير مستواك الأكاديمي الشامل - ${cName}* 🎓\n`;
+    text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    text += `أهلاً بك يا *${student.name}* 👋\n`;
+    text += `🆔 *كودك بالسنتر:* #${student.code} | *الصف:* ${student.grade || 'ثانوي'}${student.specialization ? ' (' + student.specialization + ')' : ''}\n`;
+    text += `📅 *نطاق التقرير:* ${rep.scopeDisplay}\n`;
+  } else {
+    text += `🌟 *تقرير المتابعة الأكاديمية الشامل - ${cName}* 🌟\n`;
+    text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    text += `تحية طيبة لولي أمر الطالب/ة: *${student.name}*\n`;
+    text += `🆔 *كود الطالب:* #${student.code} | *الصف:* ${student.grade || 'ثانوي'}${student.specialization ? ' (' + student.specialization + ')' : ''}\n`;
+    text += `📅 *نطاق التقرير:* ${rep.scopeDisplay}\n`;
+  }
+
   text += `━━━━━━━━━━━━━━━━━━━━━\n`;
-  text += `👤 *اسم الطالب:* ${student.name}\n`;
-  text += `🆔 *كود الطالب:* #${student.code}\n`;
-  text += `📚 *الصف الدراسي:* ${student.grade || 'المرحلة الثانوية'}\n`;
-  text += `📍 *المنطقة:* ${student.area || '-'}\n`;
-  text += `━━━━━━━━━━━━━━━━━━━━━\n`;
-  text += `📊 *التقييم العام والمستوى:*\n`;
-  text += `🎖️ *التقدير الكلي:* ${m.gradeEvaluation} ${m.academicPct !== null ? '(' + m.academicPct + '%)' : ''}\n`;
-  text += `📈 *المستوى الأكاديمي:* ${m.level}\n`;
-  text += `⏱️ *نسبة الحضور والالتزام:* ${m.attendanceRate}%\n`;
+  text += `📊 *ملخص الأداء العام:*\n`;
+  text += `• *التقدير العام:* ${rep.overallEval}\n`;
+  if (rep.grandMax > 0) {
+    text += `• *مجموع الامتحانات الكلي:* ${rep.grandScore} من ${rep.grandMax} (${rep.grandScorePct}%)\n`;
+  }
+  text += `• *إجمالي الحضور والالتزام:* ${rep.grandAttPct}% (${rep.grandAttended} حضور / ${rep.grandAbsent} غياب)\n`;
+  text += `• *عدد المواد المسجلة:* ${rep.totalSubjects} مواد\n`;
+  if (showPay && rep.totalSubjects > 0) {
+    text += `• *حالة الاشتراكات:* ${rep.paidCount} من ${rep.totalSubjects} مسدد\n`;
+  }
   text += `━━━━━━━━━━━━━━━━━━━━━\n`;
 
-  const subjects = student.academicSubjects || {};
-  const subKeys = Object.keys(subjects);
-  if (subKeys.length > 0) {
-    text += `📝 *كشف درجات ومستوى المواد:*\n`;
-    subKeys.forEach(subName => {
-      const sub = subjects[subName];
-      const sessions = (sub.sessions || []).filter(s => s && s.trim() !== '').join(' , ');
-      
-      let subScore = 0;
-      let subMax = 0;
-      (sub.sessions || []).forEach(s => {
-        const parts = (s || '').split('/');
-        if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
-          subScore += parseFloat(parts[0]);
-          subMax += parseFloat(parts[1]);
-        }
-      });
+  if (rep.subjectRows.length > 0) {
+    text += isStudentTarget ? `📚 *تفاصيل مستواك في كل مادة:*\n\n` : `📚 *البيان التفصيلي لجميع مواد الطالب:*\n\n`;
+    rep.subjectRows.forEach((row, idx) => {
+      const recordedTags = row.sessionItems
+        .filter(x => x.val && x.val.trim() && x.val !== '_' && x.val !== '-')
+        .map(x => `${x.label}:${x.val === '✓' ? 'حاضر✓' : (x.val === 'غ' ? 'غائب❌' : x.val)}`)
+        .join(' | ');
 
-      let levelText = '';
-      if (subMax > 0) {
-        const pct = Math.round((subScore / subMax) * 100);
-        const evalGrade = pct >= 85 ? 'ممتاز 🌟' : pct >= 75 ? 'جيد جداً ✨' : pct >= 65 ? 'جيد 👍' : pct >= 50 ? 'مقبول' : 'يحتاج متابعة ⚠️';
-        levelText = ` [الدرجة: ${subScore}/${subMax} (${pct}%) - ${evalGrade}]`;
-      } else {
-        levelText = ` [حضور منتظم ✅]`;
+      text += `📘 *${idx + 1}. مادة ${row.subName}* (${row.teacher})\n`;
+      text += `   ▫️ *سجل الحصص:* ${recordedTags || 'لم يُرصد حصص بعد'}\n`;
+      text += `   ▫️ *الحضور والغياب:* ${row.stats.attended} حضور / ${row.stats.absent} غياب (التزام ${row.stats.attPct}%)\n`;
+      if (row.stats.subMax > 0) {
+        text += `   ▫️ *درجات الامتحانات:* ${row.stats.subScore} من ${row.stats.subMax} (${row.stats.scorePct}%) — ${row.evalLabel.split('(')[0].trim()}\n`;
       }
-
-      text += `• *${subName}* (${sub.teacher || 'المدرس'}): ${sessions || 'حاضر'}${levelText}\n`;
+      if (showRank && row.rankInfo) {
+        const rTitle = row.rankInfo.rank === 1 ? '🥇 المركز الأول' : row.rankInfo.rank === 2 ? '🥈 المركز الثاني' : row.rankInfo.rank === 3 ? '🥉 المركز الثالث' : `المركز #${row.rankInfo.rank}`;
+        text += `   ▫️ *الترتيب بالمرحلة:* ${rTitle} من ${row.rankInfo.totalPeers} طالب\n`;
+      }
+      if (showPay) {
+        text += `   ▫️ *مصروفات الشهر:* ${row.isPaid ? '💰 خالص ✓' : '⏳ غير مسدد'}\n`;
+      }
+      text += `\n`;
     });
     text += `━━━━━━━━━━━━━━━━━━━━━\n`;
   }
 
-  const isWeak = m.totalAbsent >= 2 || (m.attendanceRate < 60 && m.totalRecordedSessions > 0) || m.gradeEvaluation === "ضعيف";
-  const adminMsg = isWeak ? 
-    `نحيطكم علماً بأن الطالب بحاجة إلى مزيد من المتابعة بحضور الحصص ومراجعة الدروس.` :
-    `نشيد بالتزام واجتهاد الطالب وحضوره المنتظم ونتمنى له دوام التفوق والنجاح الباهر بإذن الله.`;
+  const isWeak = rep.grandAbsent >= 2 || (rep.grandAttPct < 65 && rep.grandRecorded > 0) || (rep.grandScorePct !== null && rep.grandScorePct < 55);
+  if (isStudentTarget) {
+    text += isWeak
+      ? `💡 *رسالة لك يا ${student.name.split(' ')[0]}:* نثق في قدراتك جداً! احرص على عدم الغياب ومراجعة الدروس أولاً بأول لتحقق أعلى الدرجات في الامتحانات القادمة 💪\n`
+      : `🌟 *رسالة لك يا ${student.name.split(' ')[0]}:* فخورون جداً بالتزامك واجتهادك الرائع في موادك، استمر بنفس الحماس نحو القمة والأوائل دائماً! 🚀\n`;
+  } else {
+    text += isWeak
+      ? `📌 *توصية الإدارة:* نرجو التكرم بمتابعة انتظام الطالب في حضور الحصص ومراجعة الامتحانات لرفع مستواه الأكاديمي.\n`
+      : `📌 *توصية الإدارة:* نشيد بالتزام الطالب واجتهاده الملحوظ، ونتمنى له دوام التفوق والنجاح الباهر.\n`;
+  }
 
-  text += `📌 *رسالة الإدارة:* ${adminMsg}\n`;
-  text += `📞 *للاستفسار والتواصل:* إدارة سنتر الأرائج التعليمي (01040581954)\n`;
+  text += `🌐 *للمتابعة اللحظية عبر بوابة المركز:* ${portalUrl} (الكود: #${student.code})\n`;
   text += `📅 *تاريخ التقرير:* ${today}`;
-
   return text;
 }
 
-function sendParentReportViaWhatsApp() {
-  if (!activeReportStudent) return;
-  const student = activeReportStudent;
-  const rawPhone = student.parentPhone || student.phone || '';
-  
-  let cleanPhone = rawPhone.replace(/\D/g, '');
+function normalizeWhatsAppPhoneDigits(rawPhone) {
+  let cleanPhone = convertArabicDigitsToEnglish(String(rawPhone || '')).replace(/\D/g, '');
   if (cleanPhone.startsWith('0')) {
     cleanPhone = '2' + cleanPhone;
   } else if (!cleanPhone.startsWith('20') && cleanPhone.length === 10) {
     cleanPhone = '20' + cleanPhone;
   }
+  return cleanPhone;
+}
 
-  const message = buildWhatsAppReportMessage(student);
-  const encodedMsg = encodeURIComponent(message);
+function sendReportViaWhatsApp(recipientType = 'parent', explicitStudent = null) {
+  const student = explicitStudent || activeReportStudent;
+  if (!student) return;
 
-  let waUrl = `https://wa.me/${cleanPhone}?text=${encodedMsg}`;
-  if (!cleanPhone) {
-    waUrl = `https://wa.me/?text=${encodedMsg}`;
+  if (!explicitStudent) {
+    syncReportEditedPhones();
   }
 
-  logActivity('إرسال تقرير واتساب', `تم فتح إرسال التقرير عبر واتساب لرقم (${rawPhone || 'غير محدد'})`, student.code, student.name);
+  const isStudentTarget = recipientType === 'student';
+  let rawPhone = isStudentTarget ? (student.phone || '') : (student.parentPhone || student.phone || '');
+
+  if (!rawPhone || rawPhone.replace(/\D/g, '').length < 8) {
+    const label = isStudentTarget ? 'رقم واتساب الطالب الشخصي' : 'رقم واتساب ولي الأمر';
+    const entered = prompt(`لا يوجد ${label} مسجل للطالب (${student.name}).\nاكتب الرقم الآن لإرسال التقرير إليه مباشرة وحفظه في ملفه (أو اتركه فارغاً لاختيار المحادثة من واتساب):`, '');
+    if (entered === null) return;
+    if (entered.trim()) {
+      rawPhone = convertArabicDigitsToEnglish(entered.trim());
+      if (isStudentTarget) student.phone = rawPhone;
+      else student.parentPhone = rawPhone;
+      const pIn = document.getElementById('reportQuickParentPhoneInput');
+      const sIn = document.getElementById('reportQuickStudentPhoneInput');
+      if (pIn && !isStudentTarget) pIn.value = rawPhone;
+      if (sIn && isStudentTarget) sIn.value = rawPhone;
+      rebuildStudentSummaries(student);
+      saveStudentOverride(student, true);
+      if (!window.IS_DEMO_MODE) {
+        sendToRailwayServer('update_student', { student });
+      }
+    }
+  }
+
+  const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+  const message = buildWhatsAppReportMessage(student, recipientType);
+  const encodedMsg = encodeURIComponent(message);
+  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedMsg}` : `https://wa.me/?text=${encodedMsg}`;
+
+  const targetTitle = isStudentTarget ? 'للطالب نفسه' : 'لولي الأمر';
+  logActivity(`إرسال تقرير واتساب (${targetTitle})`, `تم فتح إرسال التقرير الشامل ${targetTitle} لرقم (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
   window.open(waUrl, '_blank');
-  showToast('تم فتح واتساب لولي الأمر بنجاح!');
+  showToast(`✅ تم تجهيز وفتح التقرير الشامل ${targetTitle} عبر واتساب!`);
+}
+window.sendReportViaWhatsApp = sendReportViaWhatsApp;
+
+function sendParentReportViaWhatsApp() {
+  sendReportViaWhatsApp('parent');
 }
 
-function quickWhatsAppSend(code) {
-  const student = allStudents.find(s => s.code === code);
+function quickWhatsAppSend(code, recipientType = 'parent') {
+  const student = allStudents.find(s => String(s.code).trim() === String(code).trim());
   if (!student) return;
-  activeReportStudent = student;
-  sendParentReportViaWhatsApp();
+  sendReportViaWhatsApp(recipientType, student);
 }
+window.quickWhatsAppSend = quickWhatsAppSend;
 
-function copyReportText() {
+function copyReportText(recipientType = 'parent') {
   if (!activeReportStudent) return;
-  const message = buildWhatsAppReportMessage(activeReportStudent);
+  syncReportEditedPhones();
+  const isStudentTarget = recipientType === 'student';
+  const message = buildWhatsAppReportMessage(activeReportStudent, recipientType);
   if (navigator.clipboard) {
     navigator.clipboard.writeText(message).then(() => {
-      const btnText = document.getElementById('copyBtnText');
+      const btnId = isStudentTarget ? 'copyStudentBtnText' : 'copyBtnText';
+      const origLabel = isStudentTarget ? 'نسخ للطالب' : 'نسخ لولي الأمر';
+      const btnText = document.getElementById(btnId);
       if (btnText) {
-        btnText.textContent = 'تم النسخ!';
-        setTimeout(() => { btnText.textContent = 'نسخ النص'; }, 2000);
+        btnText.textContent = 'تم النسخ ✓';
+        setTimeout(() => { btnText.textContent = origLabel; }, 2000);
       }
-      showToast('تم نسخ نص التقرير إلى الحافظة بنجاح!');
+      showToast(`📋 تم نسخ نص التقرير الموجه ${isStudentTarget ? 'للطالب' : 'لولي الأمر'} بنجاح!`);
     });
   } else {
     prompt('انسخ نص التقرير:', message);
   }
 }
+window.copyReportText = copyReportText;
 
 // ====================================================
 // BULK WHATSAPP MULTI-STUDENT DISPATCH SYSTEM
@@ -6243,7 +6569,6 @@ function updateSelectionToolbarUI() {
 
 function openBulkWhatsAppModal() {
   if (selectedStudentCodes.size === 0) {
-    // If none selected, offer to select all filtered students
     if (filteredStudents.length > 0) {
       const confirmSelectAll = confirm(`لم تقم بتحديد أي طالب بعد!\nهل تريد تحديد كافة الطلاب المعروضين حالياً وعددهم (${filteredStudents.length} طالب) لفتح نافذة إرسال تقارير واتساب؟`);
       if (confirmSelectAll) {
@@ -6255,6 +6580,15 @@ function openBulkWhatsAppModal() {
       alert('لا يوجد أي طالب معروض لتحديده حالياً!');
       return;
     }
+  }
+
+  const mSel = document.getElementById('bulkWaMonthSelect');
+  if (mSel) {
+    mSel.innerHTML = [
+      ...CENTER_MONTHS.map(m => `<option value="${m}">${m}</option>`),
+      `<option value="ALL_MONTHS">📊 كل الشهور المجمعة (شامل)</option>`
+    ].join('');
+    mSel.value = currentActiveMonth || 'شهر 11 (نوفمبر)';
   }
 
   bulkQueueCurrentIndex = 0;
@@ -6280,6 +6614,8 @@ function renderBulkWhatsAppQueue() {
   const progressText = document.getElementById('bulkSendProgressText');
   const progressBar = document.getElementById('bulkSendProgressBar');
   const btnNextText = document.getElementById('btnSendNextBulkText');
+  const recipientMode = document.getElementById('bulkWaRecipientSelect')?.value || 'parent';
+  const isStudentMode = recipientMode === 'student';
 
   const selectedList = getSelectedStudentsList();
   const total = selectedList.length;
@@ -6295,7 +6631,7 @@ function renderBulkWhatsAppQueue() {
       btnNextText.textContent = '🎉 تم إرسال كافة التقارير بنجاح!';
     } else {
       const nextSt = selectedList[bulkQueueCurrentIndex];
-      btnNextText.textContent = `إرسال تقرير (${nextSt?.name || 'التالي'}) عبر واتساب (${bulkQueueCurrentIndex + 1}/${total})`;
+      btnNextText.textContent = `إرسال ${isStudentMode ? 'للطالب' : 'لولي أمر'} (${nextSt?.name || 'التالي'}) (${bulkQueueCurrentIndex + 1}/${total})`;
     }
   }
 
@@ -6307,40 +6643,39 @@ function renderBulkWhatsAppQueue() {
   }
 
   container.innerHTML = selectedList.map((st, idx) => {
-    const rawPhone = st.parentPhone || st.phone || '';
-    const hasPhone = Boolean(rawPhone.replace(/\D/g, ''));
+    const rawPhone = isStudentMode ? (st.phone || '') : (st.parentPhone || st.phone || '');
     const isSent = idx < bulkQueueCurrentIndex;
     const isCurrent = idx === bulkQueueCurrentIndex;
 
     const rowStatusBadge = isSent ? 
-      '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">تم الإرسال ✓</span>' :
+      '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">تم الإرسال ✓</span>' :
       isCurrent ?
-      '<span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30 animate-pulse">التالي ➔</span>' :
-      '<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">بالانتظار</span>';
+      '<span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-300 animate-pulse">التالي ➔</span>' :
+      '<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">بالانتظار</span>';
 
     return `
-      <div class="p-3 flex items-center justify-between gap-3 ${isCurrent ? 'bg-sky-950/20 border-r-4 border-sky-500' : 'hover:bg-slate-900'} transition-colors">
+      <div class="p-3 flex items-center justify-between gap-3 ${isCurrent ? 'bg-sky-50 border-r-4 border-sky-500' : 'bg-white hover:bg-slate-50'} transition-colors">
         <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-xl ${isSent ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'} flex items-center justify-center font-bold text-xs shrink-0 font-mono">
+          <div class="w-8 h-8 rounded-xl ${isSent ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'} flex items-center justify-center font-bold text-xs shrink-0 font-mono">
             ${idx + 1}
           </div>
           <div>
-            <div class="font-bold text-slate-100 flex items-center gap-1.5">
+            <div class="font-bold text-slate-900 flex items-center gap-1.5">
               <span>${st.name}</span>
-              <span class="text-sky-400 font-mono text-[11px]">#${st.code}</span>
-              <span class="text-slate-400 text-[10px]">(${st.grade})</span>
+              <span class="text-sky-700 font-mono text-[11px]">#${st.code}</span>
+              <span class="text-slate-500 text-[10px]">(${st.grade})</span>
             </div>
-            <div class="flex items-center gap-2 text-[11px] text-slate-400">
-              <span class="font-mono text-emerald-400">${rawPhone || 'بدون هاتف مسجل'}</span>
-              <span>• نسبة الحضور: ${st._metrics?.attendanceRate || 0}%</span>
-              <span>• التقدير: ${st._metrics?.gradeEvaluation || '-'}</span>
+            <div class="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5">
+              <span class="font-mono font-bold ${rawPhone ? 'text-emerald-700' : 'text-rose-600'}">${isStudentMode ? '🎓 ' : '👨‍👩‍👦 '}${rawPhone || 'بدون رقم مسجل'}</span>
+              <span>• حضور: ${st._metrics?.attendanceRate || 0}%</span>
+              <span>• ${Object.keys(st.academicSubjects || {}).length} مواد</span>
             </div>
           </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
           ${rowStatusBadge}
-          <button type="button" onclick="sendBulkStudentWhatsApp('${st.code}', ${idx})" class="p-2 rounded-xl bg-emerald-600/30 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all" title="إرسال فوري لهذا الطالب">
+          <button type="button" onclick="sendBulkStudentWhatsApp('${st.code}', ${idx})" class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all" title="إرسال فوري">
             <i data-lucide="send" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -6350,26 +6685,20 @@ function renderBulkWhatsAppQueue() {
 }
 
 function sendBulkStudentWhatsApp(code, explicitIndex = null) {
-  const student = allStudents.find(s => s.code === code);
+  const student = allStudents.find(s => String(s.code) === String(code));
   if (!student) return;
 
-  const rawPhone = student.parentPhone || student.phone || '';
-  let cleanPhone = rawPhone.replace(/\D/g, '');
-  if (cleanPhone.startsWith('0')) {
-    cleanPhone = '2' + cleanPhone;
-  } else if (!cleanPhone.startsWith('20') && cleanPhone.length === 10) {
-    cleanPhone = '20' + cleanPhone;
-  }
+  const recipientMode = document.getElementById('bulkWaRecipientSelect')?.value || 'parent';
+  const monthScope = document.getElementById('bulkWaMonthSelect')?.value || currentActiveMonth;
+  const isStudentMode = recipientMode === 'student';
+  const rawPhone = isStudentMode ? (student.phone || '') : (student.parentPhone || student.phone || '');
+  const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
 
-  const message = buildWhatsAppReportMessage(student);
+  const message = buildWhatsAppReportMessage(student, recipientMode, { monthScope, showRank: true, showPay: true });
   const encodedMsg = encodeURIComponent(message);
+  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedMsg}` : `https://wa.me/?text=${encodedMsg}`;
 
-  let waUrl = `https://wa.me/${cleanPhone}?text=${encodedMsg}`;
-  if (!cleanPhone) {
-    waUrl = `https://wa.me/?text=${encodedMsg}`;
-  }
-
-  logActivity('إرسال تقرير واتساب جماعي', `تم إرسال تقرير المتابعة للطالب "${student.name}" لرقم (${rawPhone || 'غير محدد'})`, student.code, student.name);
+  logActivity('إرسال تقرير واتساب جماعي', `تم إرسال التقرير الشامل (${isStudentMode ? 'للطالب' : 'لولي الأمر'}) للطالب "${student.name}" (${rawPhone || 'يدوي'})`, student.code, student.name);
 
   if (explicitIndex !== null && explicitIndex >= bulkQueueCurrentIndex) {
     bulkQueueCurrentIndex = explicitIndex + 1;
@@ -6378,7 +6707,7 @@ function sendBulkStudentWhatsApp(code, explicitIndex = null) {
   window.open(waUrl, '_blank');
   renderBulkWhatsAppQueue();
   initIcons();
-  showToast(`تم فتح واتساب للطالب (${student.name}) بنجاح!`);
+  showToast(`✅ تم فتح واتساب ${isStudentMode ? 'الطالب' : 'ولي أمر'} (${student.name}) بنجاح!`);
 }
 
 function sendNextBulkWhatsApp() {
@@ -6409,8 +6738,10 @@ function copyAllSelectedReportsText() {
     return;
   }
 
+  const recipientMode = document.getElementById('bulkWaRecipientSelect')?.value || 'parent';
+  const monthScope = document.getElementById('bulkWaMonthSelect')?.value || currentActiveMonth;
   const fullText = selectedList.map((st, i) => {
-    return `=== [تقرير ${i + 1} من ${selectedList.length}] ===\n` + buildWhatsAppReportMessage(st) + `\n\n`;
+    return `=== [تقرير ${i + 1} من ${selectedList.length}] ===\n` + buildWhatsAppReportMessage(st, recipientMode, { monthScope, showRank: true, showPay: true }) + `\n\n`;
   }).join('─────────────────────────────\n\n');
 
   if (navigator.clipboard) {
