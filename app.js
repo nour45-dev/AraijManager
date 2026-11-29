@@ -14,6 +14,96 @@ if (!window.ARAIJ_CLIENT_ID) {
 }
 
 // ====================================================
+// DEMO SANDBOX MODE (?demo=1) — 100% ISOLATED FROM REAL CENTER DATA
+// ====================================================
+window.IS_DEMO_MODE = (function () {
+  try {
+    return new URLSearchParams(window.location.search).get('demo') === '1';
+  } catch (e) {
+    return false;
+  }
+})();
+
+function buildDemoSandboxStudents() {
+  const firstMale = ['أحمد', 'عمر', 'يوسف', 'محمد', 'كريم', 'زياد', 'مروان', 'آدم', 'سيف', 'خالد', 'مازن', 'تامر'];
+  const firstFemale = ['سارة', 'مريم', 'جنى', 'نور', 'حبيبة', 'شهد', 'ملك', 'سلمى', 'ندى', 'فريدة', 'بسملة', 'روان'];
+  const fathers = ['محمود', 'إبراهيم', 'حسن', 'طارق', 'عادل', 'سمير', 'وليد', 'شريف', 'مصطفى', 'جمال'];
+  const grandfathers = ['علي', 'سعيد', 'عبدالرحمن', 'فوزي', 'سالم', 'منصور', 'رشاد', 'عثمان'];
+  const areas = ['وسط البلد', 'الحي الأول', 'شارع الجمهورية', 'المنشية', 'الزهور', 'السلام'];
+  const gradeConfigs = [
+    { grade: 'ث1', spec: 'عام', baseCode: 1101, subs: [{ sub: 'عربي', t: 'ا/ احمد عبد القادر', max: 10 }, { sub: 'رياضة', t: 'ا/ مصطفي صابر', max: 15 }, { sub: 'علوم', t: 'ا/ علي نور', max: 15 }, { sub: 'فلسفة', t: 'ا/ احمد الليثي', max: 10 }] },
+    { grade: 'ث2', spec: 'عام', baseCode: 2101, subs: [{ sub: 'انجليزي', t: 'ا/ حماده يوسف', max: 15 }, { sub: 'فزياء', t: 'ا/ محمد الجوهري', max: 20 }, { sub: 'عربي', t: 'ا/ احمد عبد القادر', max: 10 }] },
+    { grade: 'ث3', spec: 'عام', baseCode: 3101, subs: [{ sub: 'انجليزي', t: 'ا/ حماده يوسف', max: 15 }, { sub: 'كيمياء', t: 'ا/ محمد صلاح', max: 15 }, { sub: 'احياء', t: 'ا/ محمد نور', max: 20 }, { sub: 'رياضة', t: 'ا/ مصطفي صابر', max: 15 }] }
+  ];
+
+  const demoList = [];
+  gradeConfigs.forEach((cfg) => {
+    for (let i = 0; i < 16; i++) {
+      const isFem = i % 2 === 0;
+      const fName = isFem ? firstFemale[i % firstFemale.length] : firstMale[i % firstMale.length];
+      const fullName = `${fName} ${fathers[(i * 3) % fathers.length]} ${grandfathers[(i * 5) % grandfathers.length]}`;
+      const code = String(cfg.baseCode + i);
+      const academicSubjects = {};
+      const chosenSubs = cfg.subs.slice(0, (i % 2 === 0) ? 3 : 2);
+
+      chosenSubs.forEach((sc, sIdx) => {
+        const score1 = Math.max(6, sc.max - ((i + sIdx) % 6));
+        const score2 = Math.max(7, sc.max - ((i * 2 + sIdx) % 5));
+        const oct = ['✓', (i % 5 === 3 ? 'غ' : '✓'), `${score1}/${sc.max}`, '✓', '✓', `${score2}/${sc.max}`, '', ''];
+        const nov = ['✓', '✓', `${Math.min(sc.max, score1 + 1)}/${sc.max}`, (i % 6 === 4 ? 'غ' : '✓'), '✓', '✓', '', ''];
+        academicSubjects[sc.sub] = {
+          teacher: sc.t,
+          sessions: [...nov],
+          months: {
+            'شهر 9 (سبتمبر)': [...oct],
+            'شهر 10 (أكتوبر)': oct,
+            'شهر 11 (نوفمبر)': nov,
+            'شهر 1': [...oct]
+          }
+        };
+      });
+
+      const subNames = Object.keys(academicSubjects);
+      demoList.push({
+        code,
+        name: fullName,
+        area: areas[i % areas.length],
+        phone: '010100' + String(10000 + Number(code)),
+        parentPhone: '010200' + String(10000 + Number(code)),
+        grade: cfg.grade,
+        specialization: cfg.spec,
+        subjectsSummary: subNames.join('، '),
+        teachersSummary: subNames.map(sn => `${sn}/${academicSubjects[sn].teacher}`).join(' | '),
+        regDate: '2026-10-01',
+        academicSubjects
+      });
+    }
+  });
+  return demoList;
+}
+
+function mountDemoModeBanner() {
+  if (!window.IS_DEMO_MODE || document.getElementById('demoSandboxTopBar')) return;
+  const titleEl = document.querySelector('header h1');
+  if (titleEl) titleEl.textContent = 'سنتر النخبة التعليمي (تجريبي)';
+  const bar = document.createElement('div');
+  bar.id = 'demoSandboxTopBar';
+  bar.className = 'bg-gradient-to-r from-indigo-700 via-sky-700 to-emerald-700 text-white text-xs py-2 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-2 font-bold z-50 shadow-md';
+  bar.innerHTML = `
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px]">DEMO</span>
+      <span>أنت تتصفح النسخة التجريبية التفاعلية (بيانات افتراضية معزولة 100%) — جرّب رصد الحضور وتقارير PDF والواتساب بحرية!</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/?landing=1#order-form" class="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] transition">اطلب النسخة لسنترك 💬</a>
+      <a href="/?landing=1" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] transition">صفحة الأسعار ←</a>
+    </div>
+  `;
+  const appContainer = document.getElementById('appContainer');
+  if (appContainer) appContainer.insertBefore(bar, appContainer.firstChild);
+}
+
+// ====================================================
 // 1. CONFIGURATION & CONSTANTS (from config.py)
 // ====================================================
 
@@ -1295,9 +1385,30 @@ function getStoredUsers() {
 }
 
 function checkAuth() {
-  const session = localStorage.getItem('araij_session');
   const loginScreen = document.getElementById('loginScreen');
   const appContainer = document.getElementById('appContainer');
+
+  if (window.IS_DEMO_MODE) {
+    currentUser = { name: 'مدير السنتر (نسخة تجريبية)', phone: '01000000000', role: 'المدير العام (أدمن)' };
+    if (loginScreen) {
+      loginScreen.style.setProperty('display', 'none', 'important');
+      loginScreen.classList.add('hidden');
+    }
+    if (appContainer) {
+      appContainer.style.removeProperty('display');
+      appContainer.style.display = 'flex';
+      appContainer.classList.remove('hidden');
+    }
+    const uName = document.getElementById('headerUserName');
+    const uRole = document.getElementById('headerUserRole');
+    if (uName) uName.textContent = currentUser.name;
+    if (uRole) uRole.textContent = 'وضع الاستعراض التفاعلي';
+    mountDemoModeBanner();
+    applyRolePermissions();
+    return;
+  }
+
+  const session = localStorage.getItem('araij_session');
 
   if (session) {
     try {
@@ -1411,7 +1522,7 @@ function handleLogin(e) {
     return false;
   }
 
-  // الحسابات المعتمدة الرسمية
+  // الحسابات المعتمدة الرسمية + أي مشرفين مضافين من لوحة المستخدمين
   var ACCOUNTS = [
     { name: 'م. وفاء ناصر',  phone: '01040581954', password: '0123',   role: 'المدير العام (أدمن)' },
     { name: 'م. وفاء ناصر',  phone: '01002169889', password: '0123',   role: 'المدير العام (أدمن)' },
@@ -1420,6 +1531,16 @@ function handleLogin(e) {
     { name: 'كريمة',         phone: '01096029369', password: '01096',  role: 'مشرف' },
     { name: 'نادية',         phone: '01275820862', password: '01275',  role: 'مشرف' }
   ];
+  try {
+    var dynamicUsers = getStoredUsers();
+    if (Array.isArray(dynamicUsers)) {
+      dynamicUsers.forEach(function (du) {
+        if (du && du.phone && du.password && !ACCOUNTS.some(function (a) { return a.phone === du.phone && a.password === du.password; })) {
+          ACCOUNTS.push(du);
+        }
+      });
+    }
+  } catch (e) {}
 
   var found = null;
 
@@ -1540,6 +1661,11 @@ function logActivity(actionType, details, studentCode = '', studentName = '', ex
 
   renderActivityLogs();
 
+  if (window.IS_DEMO_MODE) {
+    renderActivityLogs();
+    return;
+  }
+
   // 1. Send to Google Sheets Audit Sheet
   syncToGoogleSheets('log_activity', { log: logEntry });
 
@@ -1547,29 +1673,60 @@ function logActivity(actionType, details, studentCode = '', studentName = '', ex
   sendToRailwayServer('log_activity', { log: logEntry });
 }
 
+let _cachedServerAuditLogs = null;
+let _fetchingAuditLogs = false;
+
 function renderActivityLogs() {
   const tbody = document.getElementById('activityLogsTableBody');
   if (!tbody) return;
 
-  const logs = JSON.parse(localStorage.getItem('araij_activity_logs') || '[]');
+  if (!window.IS_DEMO_MODE && !_cachedServerAuditLogs && !_fetchingAuditLogs) {
+    _fetchingAuditLogs = true;
+    fetch('/api/audit', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data && Array.isArray(data.logs)) {
+          _cachedServerAuditLogs = data.logs;
+          renderActivityLogs();
+        }
+      })
+      .catch(() => {})
+      .finally(() => { _fetchingAuditLogs = false; });
+  }
+
+  const localLogs = JSON.parse(localStorage.getItem('araij_activity_logs') || '[]');
+  const combined = [...localLogs];
+  if (Array.isArray(_cachedServerAuditLogs)) {
+    const seenIds = new Set(combined.map(x => x.id));
+    _cachedServerAuditLogs.forEach(sl => {
+      if (sl && !seenIds.has(sl.id)) {
+        seenIds.add(sl.id);
+        combined.push(sl);
+      }
+    });
+  }
+  const logs = window.IS_DEMO_MODE
+    ? [{ fullTime: 'الآن - نسخة تجريبية', userName: 'مدير السنتر', actionType: 'استعراض تجريبي', studentName: 'سارة محمود علي', studentCode: '3101', details: 'تفعيل وضع التجربة التفاعلي المعزول' }]
+    : combined.slice(0, 200);
+
   if (logs.length === 0) {
     tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">لا توجد عمليات مسجلة حتى الآن.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = logs.map(l => `
-    <tr class="hover:bg-slate-800/40">
-      <td class="p-3 text-slate-400 font-mono text-[11px]">${l.fullTime}</td>
-      <td class="p-3 font-bold text-sky-300">
-        <span>👤 ${l.userName}</span>
+    <tr class="hover:bg-slate-100/70 border-b border-slate-200/60">
+      <td class="p-3 text-slate-500 font-mono text-[11px]">${l.fullTime || ''}</td>
+      <td class="p-3 font-bold text-sky-700">
+        <span>👤 ${l.userName || 'مشرف'}</span>
       </td>
-      <td class="p-3 font-bold text-amber-400">
-        <span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">${l.actionType}</span>
+      <td class="p-3 font-bold text-amber-700">
+        <span class="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800">${l.actionType || 'عملية'}</span>
       </td>
-      <td class="p-3 text-emerald-400 font-bold">
-        ${l.studentName ? `${l.studentName} <span class="text-sky-400 font-mono text-[11px]">(#${l.studentCode})</span>` : (l.studentCode ? `#${l.studentCode}` : '-')}
+      <td class="p-3 text-emerald-700 font-bold">
+        ${l.studentName ? `${l.studentName} <span class="text-sky-600 font-mono text-[11px]">(#${l.studentCode})</span>` : (l.studentCode ? `#${l.studentCode}` : '-')}
       </td>
-      <td class="p-3 text-slate-300">${l.details}</td>
+      <td class="p-3 text-slate-700 font-medium">${l.details || ''}</td>
     </tr>
   `).join('');
 }
@@ -1583,6 +1740,10 @@ function clearActivityLogs() {
 }
 
 function handleLogout() {
+  if (window.IS_DEMO_MODE) {
+    window.location.href = '/?landing=1';
+    return;
+  }
   try { localStorage.removeItem('araij_session'); } catch (e) {}
   currentUser = null;
   const loginScreen = document.getElementById('loginScreen');
@@ -1658,17 +1819,17 @@ function renderUsersList() {
   if (!tbody) return;
   const users = getStoredUsers();
   tbody.innerHTML = users.map(u => `
-    <tr class="hover:bg-slate-50">
+    <tr class="hover:bg-slate-50 border-b border-slate-200/60">
       <td class="p-3.5 font-bold text-slate-900">${u.name}</td>
-      <td class="p-3.5 font-mono text-emerald-400">${u.phone}</td>
-      <td class="p-3.5 font-mono text-amber-300">••••</td>
-      <td class="p-3.5 font-semibold text-sky-400">${u.role}</td>
+      <td class="p-3.5 font-mono font-bold text-emerald-700">${u.phone}</td>
+      <td class="p-3.5 font-mono text-amber-700">••••</td>
+      <td class="p-3.5 font-bold text-sky-700">${u.role}</td>
       <td class="p-3.5 text-center">
         ${u.phone !== DEFAULT_ADMIN.phone ? `
-          <button onclick="deleteUser('${u.phone}')" class="p-1.5 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-500/30" title="حذف">
+          <button onclick="deleteUser('${u.phone}')" class="p-1.5 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-200" title="حذف">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
-        ` : `<span class="text-slate-500 text-[11px]">أساسي</span>`}
+        ` : `<span class="text-slate-500 text-[11px] font-bold">أساسي</span>`}
       </td>
     </tr>
   `).join('');
@@ -1801,6 +1962,21 @@ function mergeStudentClientDeep(existingSt, incomingSt, honorSubjectRemoval = fa
 }
 
 function initData() {
+  if (window.IS_DEMO_MODE) {
+    if (!window._demoStudentsCache) {
+      window._demoStudentsCache = buildDemoSandboxStudents();
+    }
+    window.STUDENTS_DATA = window._demoStudentsCache;
+    allStudents = window._demoStudentsCache.map(st => {
+      st._metrics = calculateStudentMetrics(st);
+      st._searchString = buildSearchString(st);
+      return st;
+    });
+    filteredStudents = [...allStudents];
+    mountDemoModeBanner();
+    return;
+  }
+
   const CURRENT_DB_VERSION = 'v6.0_sqlite_clean_enrollments';
   const baseData = window.STUDENTS_DATA || [];
   const savedVersion = localStorage.getItem('araij_db_schema_version');
@@ -3122,25 +3298,30 @@ function deleteStudentDirectly() {
 }
 
 function deleteStudentByCode(code) {
-  // 1. Add to deleted list
-  let deletedList = JSON.parse(localStorage.getItem('araij_deleted_students') || '[]');
-  if (!deletedList.includes(code)) {
-    deletedList.push(code);
-    localStorage.setItem('araij_deleted_students', JSON.stringify(deletedList));
-  }
+  if (!window.IS_DEMO_MODE) {
+    // 1. Add to deleted list
+    let deletedList = JSON.parse(localStorage.getItem('araij_deleted_students') || '[]');
+    if (!deletedList.includes(code)) {
+      deletedList.push(code);
+      localStorage.setItem('araij_deleted_students', JSON.stringify(deletedList));
+    }
 
-  // 2. Remove from overrides
-  let overrides = JSON.parse(localStorage.getItem('araij_students_overrides') || '{}');
-  delete overrides[code];
-  localStorage.setItem('araij_students_overrides', JSON.stringify(overrides));
+    // 2. Remove from overrides
+    let overrides = JSON.parse(localStorage.getItem('araij_students_overrides') || '{}');
+    delete overrides[code];
+    localStorage.setItem('araij_students_overrides', JSON.stringify(overrides));
+  }
 
   // 3. Remove from in-memory list
   allStudents = allStudents.filter(s => s.code !== code);
-
-  // 4. Update full DB in localStorage (without the deleted student)
-  try {
-    localStorage.setItem('araij_full_students_db', JSON.stringify(allStudents));
-  } catch(e) {}
+  if (window.IS_DEMO_MODE) {
+    window._demoStudentsCache = allStudents;
+  } else {
+    // 4. Update full DB in localStorage (without the deleted student)
+    try {
+      localStorage.setItem('araij_full_students_db', JSON.stringify(allStudents));
+    } catch(e) {}
+  }
 
   // 5. Sync delete to Google Sheets (cloud)
   syncToGoogleSheets('delete_student', { code });
@@ -3193,6 +3374,10 @@ function syncWithCentralServer(action, payload) {
 
 
 async function fetchLatestStudentsFromCentralServer(isSilent = false) {
+  if (window.IS_DEMO_MODE) {
+    if (!isSilent) showToast('النسخة التجريبية تعمل ببيانات افتراضية معزولة 100% ⚡');
+    return;
+  }
   try {
     const srv = getRailwayServerUrl();
     let url;
@@ -3346,6 +3531,11 @@ function saveStudentOverride(student, skipSync = false) {
     } else {
       window.STUDENTS_DATA.unshift(student);
     }
+  }
+
+  if (window.IS_DEMO_MODE) {
+    window._demoStudentsCache = allStudents;
+    return;
   }
 
   // 3. Save overrides
@@ -3985,6 +4175,10 @@ window.onRailwayUrlInputChanged = onRailwayUrlInputChanged;
 let _wsPingTimer = null;
 
 function initLiveRailwaySync() {
+  if (window.IS_DEMO_MODE) {
+    updateRailwayStatusBadge(true, 'وضع تجريبي ⚡');
+    return;
+  }
   const srvUrl = getRailwayServerUrl();
   const inputEl = document.getElementById('railwayServerUrlInput');
   if (inputEl) {
@@ -4251,6 +4445,7 @@ function handleIncomingLiveUpdate(msg) {
 
 
 function sendToRailwayServer(action, payload) {
+  if (window.IS_DEMO_MODE) return true;
   const userName = currentUser ? currentUser.name : 'مشرف';
 
   // 1. Fast WebSocket broadcast (0ms delay)
@@ -4310,6 +4505,7 @@ window.saveRailwaySettings = saveRailwaySettings;
 
 // Send ONLY to LAN local server (not Google Sheets)
 function sendToLanServer(action, payload) {
+  if (window.IS_DEMO_MODE) return;
   try {
     fetch('/api/sync_local', {
       method: 'POST',
@@ -4324,6 +4520,7 @@ const _recentSyncMap = new Map(); // key -> timestamp
 // Send ONLY to Google Sheets (not LAN)
 // Returns true if sent successfully, false if queued for later
 function syncToGoogleSheets(action, payload, force = false) {
+  if (window.IS_DEMO_MODE) return true;
   const url = getGoogleAppsScriptUrl();
   if (!url) return false;
 

@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v3.5') {
+            if (k !== 'araij-manager-v6.6') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -113,8 +113,9 @@
       }
 
       var found = null;
-      for (var i = 0; i < APPROVED_ACCOUNTS.length; i++) {
-        var acc = APPROVED_ACCOUNTS[i];
+      var allAccounts = APPROVED_ACCOUNTS.slice(); try { var extraUsers = JSON.parse(localStorage.getItem('araij_users') || '[]'); if (Array.isArray(extraUsers)) extraUsers.forEach(function (eu) { if (eu && eu.phone && eu.password) allAccounts.push(eu); }); } catch (e) {}
+      for (var i = 0; i < allAccounts.length; i++) {
+        var acc = allAccounts[i];
         var accPhone = acc.phone.replace(/\D/g, '');
         if (acc.password.trim() !== cleanPass) continue;
 
@@ -131,7 +132,7 @@
       }
 
       if (!found) {
-        var byPass = APPROVED_ACCOUNTS.filter(function(a) { return a.password.trim() === cleanPass; });
+        var byPass = allAccounts.filter(function(a) { return a.password.trim() === cleanPass; });
         if (byPass.length === 1) {
           found = byPass[0];
         } else if (byPass.length > 1) {
@@ -183,6 +184,7 @@
       var ls = document.getElementById('loginScreen');
       var ac = document.getElementById('appContainer');
       var session = null;
+      if (window.location.search && window.location.search.indexOf('demo=1') !== -1) { if (ls) { ls.style.setProperty('display', 'none', 'important'); ls.classList.add('hidden'); } if (ac) { ac.style.removeProperty('display'); ac.style.display = 'flex'; ac.classList.remove('hidden'); } return; }
       try { session = localStorage.getItem('araij_session'); } catch (e) {}
 
       if (session) {
@@ -769,6 +771,15 @@
           سنتر الأرائج التعليمي
         </h2>
         <p class="text-xs text-slate-500 font-medium">بوابة الدخول الإدارية والأكاديمية الموحدة</p>
+        <div class="pt-2 flex flex-col gap-1.5">
+          <a href="/app?demo=1" class="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition flex items-center justify-center gap-1.5">
+            <span>🎯</span>
+            <span>تجربة النظام التفاعلية (لأصحاب السناتر الجدد)</span>
+          </a>
+          <a href="/?landing=1" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 hover:underline">
+            📄 استعراض مميزات النظام وباقات الأسعار للمراكز التعليمية ←
+          </a>
+        </div>
       </div>
 
       <!-- Login Form -->
@@ -3227,8 +3238,8 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261123_v65"></script>
-  <script src="app.js?v=20261123_v65"></script>
+  <script src="data.js?v=20261126_v66"></script>
+  <script src="app.js?v=20261126_v66"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>

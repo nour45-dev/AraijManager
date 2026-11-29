@@ -3,9 +3,9 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v6.5';
+const CACHE_NAME = 'araij-manager-v6.6';
 const CORE_ASSETS = [
-  './',
+  '/app',
   './index.html',
   './app.js',
   './data.js',
@@ -27,7 +27,6 @@ const CDN_ASSETS = [
 // ✅ مسارات يجب استثناؤها من الكاش دائماً (API calls تُعيد دايماً من الشبكة)
 const BYPASS_CACHE_PATTERNS = [
   /\/api\//,
-  /\/for-teachers/,
   /\/ws$/,
   /script\.google\.com/,
   /docs\.google\.com/,
@@ -130,7 +129,7 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           // للصفحات، نرجع index.html
           if (req.mode === 'navigate') {
-            return caches.match('./index.html') || caches.match('./');
+            return caches.match('/app') || caches.match('./index.html');
           }
         });
       })

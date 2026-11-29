@@ -324,6 +324,20 @@ class AraijDatabase {
     }
   }
 
+  syncStudentsSqliteBatch(list) {
+    if (!this.hasSqlite || !Array.isArray(list) || list.length === 0) return;
+    try {
+      this.sqlite.exec('BEGIN');
+      for (const st of list) {
+        this.syncFullStudent(st);
+      }
+      this.sqlite.exec('COMMIT');
+    } catch (err) {
+      try { this.sqlite.exec('ROLLBACK'); } catch (e) {}
+      console.error('[DB/SQLite] Batch sync error:', err.message);
+    }
+  }
+
   deleteStudent(code) {
     if (!code) return;
     const c = String(code).trim();

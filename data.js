@@ -13358,7 +13358,7 @@ window.STUDENTS_DATA = [
     "parentPhone": "",
     "grade": "ث1",
     "specialization": "بكالوريا - طب",
-    "subjectsSummary": "فلسفة، رياضة",
+    "subjectsSummary": "فلسفة, رياضة",
     "teachersSummary": "فلسفة/ا/ احمد الليثي [حصص: ✓, ✓, ✓, _, _, ✓, _, _] [شهر 10 (أكتوبر): ✓, ✓, _, _, _, ✓, _, _] [شهر 11 (نوفمبر): ✓, ✓, ✓, _, _, ✓, _, _] | رياضة/ا/ مصطفي صابر [حصص: ✓, ✓, ✓, _, _, _, _, _] [شهر 10 (أكتوبر): ���, _, _, _, _, _, _, _] [شهر 11 (نوفمبر): ✓, ✓, ✓, _, _, _, _, _]",
     "regDate": "2026-08-09 15:48",
     "academicSubjects": {
@@ -13472,7 +13472,17 @@ window.STUDENTS_DATA = [
           ]
         }
       }
-    }
+    },
+    "_metrics": {
+      "totalScore": 0,
+      "totalMax": 0,
+      "totalPresent": 7,
+      "totalAbsent": 0,
+      "totalRecordedSessions": 7,
+      "attendanceRate": 100,
+      "averageScore": 0
+    },
+    "_searchString": "1154 شروق حمادة زين الدين 122188830  الزاوية ث1 بكالوريا - طب"
   },
   {
     "code": "1155",
@@ -44619,11 +44629,11 @@ window.STUDENTS_DATA = [
           "شهر 1": [
             "",
             "✓",
-            "✓",
-            "✓",
-            "✓",
-            "✓",
-            "✓",
+            "",
+            "",
+            "",
+            "",
+            "",
             ""
           ]
         }
@@ -81419,7 +81429,17 @@ window.STUDENTS_DATA = [
           ]
         }
       }
-    }
+    },
+    "_metrics": {
+      "totalScore": 0,
+      "totalMax": 0,
+      "totalPresent": 4,
+      "totalAbsent": 3,
+      "totalRecordedSessions": 7,
+      "attendanceRate": 57,
+      "averageScore": 0
+    },
+    "_searchString": "3818 ابراهيم حسن محمد 1007546092 1091189220 عزبة الزايات ث3 أزهر"
   },
   {
     "code": "3819",

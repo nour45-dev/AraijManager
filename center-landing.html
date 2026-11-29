@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>أرائج كلاود للسناتر | نظام إدارة المراكز التعليمية الذكي والحضور اللحظي</title>
+  <meta name="description" content="النظام المتكامل لإدارة السناتر والمراكز التعليمية في مصر: رصد حضور ودرجات لحظي، مسح الكشوف بالكاميرا OCR، تقارير واتساب لأولياء الأمور، تقارير PDF وترتيب الأوائل، ويعمل 100% بدون إنترنت." />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+
+  <!-- Instant Staff Auto-Redirect: If supervisor already has an active session and didn't explicitly ask for ?landing=1, open /app immediately -->
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+        if (!params.get('landing') && (localStorage.getItem('araij_session') || params.get('tab') || params.get('demo') || isStandalone)) {
+          window.location.replace('/app' + (window.location.search || ''));
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <script src="/tailwind.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Cairo', 'Tajawal', 'system-ui', 'sans-serif'] },
+          keyframes: {
+            floatSlow: {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%': { transform: 'translateY(-10px)' }
+            },
+            pulseSky: {
+              '0%, 100%': { boxShadow: '0 0 0 0 rgba(2, 132, 199, 0.45)' },
+              '50%': { boxShadow: '0 0 28px 6px rgba(2, 132, 199, 0.22)' }
+            }
+          },
+          animation: {
+            floatSlow: 'floatSlow 5.5s ease-in-out infinite',
+            pulseSky: 'pulseSky 2.8s ease-in-out infinite'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    html { font-size: 16.5px; }
+    @media (min-width: 1024px) { html { font-size: 17.5px; } }
+    .bg-grid {
+      background-image:
+        linear-gradient(to right, rgba(14, 165, 233, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 165, 233, 0.06) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .dark .glass {
+      background: rgba(15, 23, 42, 0.82);
+    }
+    .gradient-brand {
+      background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #059669 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .dark .gradient-brand {
+      background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #34d399 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .preview-tab.active {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.28);
+    }
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 font-sans overflow-x-hidden bg-grid">
+
+  <!-- Ambient Background Glows -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div class="absolute -top-36 -right-32 w-[28rem] h-[28rem] rounded-full bg-sky-300/20 dark:bg-sky-500/10 blur-3xl animate-floatSlow"></div>
+    <div class="absolute top-1/3 -left-36 w-[28rem] h-[28rem] rounded-full bg-indigo-300/20 dark:bg-indigo-600/10 blur-3xl animate-floatSlow" style="animation-delay: 2s;"></div>
+    <div class="absolute bottom-0 right-1/4 w-80 h-80 rounded-full bg-emerald-300/15 dark:bg-emerald-500/10 blur-3xl animate-floatSlow" style="animation-delay: 4s;"></div>
+  </div>
+
+  <!-- Top Announcement Strip -->
+  <div class="bg-gradient-to-r from-sky-900 via-indigo-950 to-slate-900 text-white text-xs py-2 px-4 text-center font-bold border-b border-sky-800/50">
+    <span>✨ هل تبحث عن منصة فيديوهات وامتحانات أونلاين للمدرسين؟</span>
+    <a href="/for-teachers" class="underline text-amber-300 hover:text-amber-200 mr-2 font-black">استكشف منصة عِلم للأعمال ←</a>
+  </div>
+
+  <!-- Navbar -->
+  <header class="sticky top-0 z-50 glass border-b border-slate-200/80 dark:border-slate-800/80 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-sky-600 via-indigo-600 to-teal-600 p-2 flex items-center justify-center shadow-lg shadow-sky-600/20 group-hover:scale-105 transition shrink-0">
+          <svg viewBox="0 0 40 40" class="w-full h-full text-white" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="6" width="32" height="28" rx="7" stroke="currentColor" stroke-width="2.5"/>
+            <path d="M12 16H28M12 22H22M12 28H18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="27.5" cy="25.5" r="4.5" fill="#34D399"/>
+            <path d="M25.6 25.5L27 26.9L29.6 24.2" stroke="#064E3B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="font-black text-lg sm:text-xl block leading-tight tracking-tight">أرائج <span class="text-sky-600 dark:text-sky-400">مانجر PRO</span></span>
+          <span class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-bold">نظام إدارة السناتر والمراكز التعليمية • Nour Tech</span>
+        </div>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-bold text-slate-600 dark:text-slate-300">
+        <a href="#live-tour" class="hover:text-sky-600 transition">جولة بالنظام</a>
+        <a href="#features" class="hover:text-sky-600 transition">المميزات الكاملة</a>
+        <a href="#roi" class="hover:text-sky-600 transition">حاسبة التوفير</a>
+        <a href="#pricing" class="hover:text-sky-600 transition">الباقات والأسعار</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button id="themeToggle" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-bold transition" title="تبديل الوضع الليلي">🌙</button>
+        <a href="/app" class="px-3.5 py-2.5 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-800 dark:text-sky-300 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <span>🔐 دخول المشرفين</span>
+        </a>
+        <a href="/app?demo=1" class="hidden sm:inline-flex px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm shadow-md shadow-sky-600/25 transition">
+          جرب النظام لايف 🚀
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="relative pt-10 pb-16 lg:pt-16 lg:pb-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <!-- Right Copy -->
+        <div class="lg:col-span-7 text-center lg:text-right">
+          <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-100/90 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs sm:text-sm mb-6 border border-emerald-300/60 dark:border-emerald-500/30 shadow-sm">
+            <span class="relative flex h-2.5 w-2.5">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
+            </span>
+            <span>نظام جاهز باسم ولوجو سنترك خلال 24 ساعة — يعمل أونلاين وبدون إنترنت!</span>
+          </div>
+
+          <h1 class="text-3xl sm:text-5xl lg:text-[3.15rem] font-black tracking-tight leading-[1.2] mb-6">
+            ودّع فوضى الدفاتر والشيتات..<br />
+            أدِر سنترك التعليمي بالكامل <span class="gradient-brand">بلحظة واحدة</span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-semibold mb-8">
+            منظومة سحابية احترافية لإدارة السناتر والمراكز التعليمية: <strong>رصد حضور ودرجات 8 حصص شهرياً</strong> لكل مدرس، <strong>مسح الكشوف الورقية بالكاميرا (AI OCR)</strong>، إرسال <strong>تقارير واتساب فورية لولي الأمر</strong>، كشوف <strong>PDF وترتيب الأوائل</strong>، ومزامنة لحظية بين كل المشرفين على قاعدة بيانات <strong>PostgreSQL</strong>.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 mb-8">
+            <a href="/app?demo=1" class="px-7 py-4 rounded-2xl bg-gradient-to-r from-sky-600 via-indigo-600 to-sky-600 hover:from-sky-500 hover:to-indigo-500 text-white font-black text-base shadow-xl animate-pulseSky transition transform hover:-translate-y-0.5 flex items-center gap-2">
+              <span>افتح النسخة التجريبية التفاعلية مجاناً 🎯</span>
+            </a>
+            <a href="#order-form" class="px-7 py-4 rounded-2xl glass border border-slate-300 dark:border-slate-700 hover:border-sky-500 font-extrabold text-base transition transform hover:-translate-y-0.5">
+              اطلب نسخة باسم سنترك 💬
+            </a>
+          </div>
+
+          <!-- Live Proof Strip -->
+          <div class="inline-flex items-center gap-3.5 px-4 py-3 rounded-2xl glass border border-slate-200 dark:border-slate-800 shadow-sm text-right">
+            <img src="/logo.png" alt="سنتر الأرائج" class="w-11 h-11 rounded-xl bg-white p-1 object-contain ring-1 ring-slate-200 shrink-0 shadow-sm" />
+            <div>
+              <div class="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">مُشغّل فعلياً في أرض الواقع — سنتر الأرائج التعليمي</div>
+              <div class="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">+1,069 طالب نشط • 17 مدرس • +9,800 حصة ودرجة مرصودة بدقة 100%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Left Live System UI Mockup -->
+        <div class="lg:col-span-5">
+          <div class="relative rounded-3xl bg-slate-900 text-white p-5 sm:p-6 border border-slate-700/80 shadow-2xl shadow-sky-950/30 overflow-hidden">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-black">⚡</div>
+                <div>
+                  <div class="text-xs sm:text-sm font-black">مصفوفة رصد الحضور والدرجات</div>
+                  <div class="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> مزامنة لحظية بين 5 مشرفين (WebSockets)
+                  </div>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-black">PostgreSQL 🗄️</span>
+            </div>
+
+            <!-- Simulated Attendance Matrix Rows -->
+            <div class="space-y-2.5 mb-4 text-xs">
+              <div class="bg-slate-800/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-black text-white">#3596 سارة أحمد محمود</div>
+                  <div class="text-[10px] text-slate-400">ث3 • إنجليزي • ولي الأمر: 010xxxx</div>
+                </div>
+                <div class="flex items-center gap-1 font-mono text-[11px]">
+                  <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">✓</span>
+                  <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">✓</span>
+                  <span class="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-black">14/15</span>
+                  <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">✓</span>
+                </div>
+              </div>
+
+              <div class="bg-slate-800/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-black text-white">#3204 عمر خالد حسن</div>
+                  <div class="text-[10px] text-slate-400">ث3 • كيمياء • إشعار غياب فوري</div>
+                </div>
+                <div class="flex items-center gap-1 font-mono text-[11px]">
+                  <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">✓</span>
+                  <span class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 font-bold">غ</span>
+                  <span class="px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-black">19/20</span>
+                  <span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">✓</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Simulated Quick Actions -->
+            <div class="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+              <div class="rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 p-2.5">
+                <div class="text-sm font-black">💬 واتساب</div>
+                <div class="text-[10px] opacity-80">تقرير ولي الأمر</div>
+              </div>
+              <div class="rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 p-2.5">
+                <div class="text-sm font-black">🏆 الأوائل</div>
+                <div class="text-[10px] opacity-80">ترتيب بالدرجات</div>
+              </div>
+              <div class="rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 p-2.5">
+                <div class="text-sm font-black">📷 كاميرا AI</div>
+                <div class="text-[10px] opacity-80">مسح الكشوف</div>
+              </div>
+            </div>
+
+            <a href="/app?demo=1" class="mt-4 w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center justify-center gap-2 transition">
+              <span>اضغط هنا لتجربة هذه الشاشة بنفسك الآن ←</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto mt-12 reveal">
+        <div class="glass p-5 rounded-2xl border border-slate-200 dark:border-slate-800 text-center shadow-sm">
+          <div class="text-2xl sm:text-3xl font-black text-sky-600 dark:text-sky-400">10 ثوانٍ</div>
+          <div class="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1">لإرسال تقرير ولي الأمر على واتساب</div>
+        </div>
+        <div class="glass p-5 rounded-2xl border border-slate-200 dark:border-slate-800 text-center shadow-sm">
+          <div class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">100%</div>
+          <div class="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1">يعمل بدون إنترنت (Offline PWA + APK)</div>
+        </div>
+        <div class="glass p-5 rounded-2xl border border-slate-200 dark:border-slate-800 text-center shadow-sm">
+          <div class="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">PostgreSQL</div>
+          <div class="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1">قاعدة بيانات سحابية دائمة لا تضيع</div>
+        </div>
+        <div class="glass p-5 rounded-2xl border border-slate-200 dark:border-slate-800 text-center shadow-sm">
+          <div class="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">White-Label</div>
+          <div class="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1">باسم وشعار سنترك ومدرسيك بالكامل</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive System Tour Tabs -->
+  <section id="live-tour" class="py-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 reveal">
+    <div class="text-center mb-10">
+      <span class="text-sky-600 dark:text-sky-400 font-extrabold text-sm">شاهد كيف يعمل النظام داخل السنتر</span>
+      <h2 class="text-2xl sm:text-4xl font-black mt-1">كل ما يحتاجه المدير والمشرف والمدرس في شاشة واحدة</h2>
+    </div>
+
+    <div class="flex flex-wrap justify-center gap-2.5 mb-8" id="tourButtons">
+      <button class="preview-tab active px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-extrabold text-xs sm:text-sm transition" data-tab="matrix">📅 مصفوفة الحضور والدرجات</button>
+      <button class="preview-tab px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-extrabold text-xs sm:text-sm transition" data-tab="whatsapp">💬 تقارير أولياء الأمور والواتساب</button>
+      <button class="preview-tab px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-extrabold text-xs sm:text-sm transition" data-tab="ranking">🏆 كشوف PDF وترتيب الأوائل</button>
+      <button class="preview-tab px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-extrabold text-xs sm:text-sm transition" data-tab="ocr">📷 المسح الذكي بالكاميرا (OCR)</button>
+      <button class="preview-tab px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-extrabold text-xs sm:text-sm transition" data-tab="audit">🛡️ صلاحيات المشرفين وسجل الرقابة</button>
+    </div>
+
+    <div class="glass rounded-3xl p-6 sm:p-10 border border-slate-200 dark:border-slate-800 shadow-xl" id="tourDisplay"></div>
+  </section>
+
+  <!-- Complete 9-Feature Grid -->
+  <section id="features" class="py-16 bg-white/80 dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-12 reveal">
+        <span class="text-indigo-600 dark:text-indigo-400 font-extrabold text-sm">لماذا تختار أرائج مانجر PRO لسنترك؟</span>
+        <h2 class="text-2xl sm:text-4xl font-black mt-1">حلول عملية لكل مشاكل السناتر في مصر</h2>
+      </div>
+
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">⚡</div>
+          <h3 class="font-black text-lg mb-2">مزامنة لحظية بين عدة أجهزة</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">أكثر من مشرف يسجلون الحضور في نفس اللحظة من الموبايل أو اللابتوب مع إشعار صوتي وتحديث فوري عبر WebSockets.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">🗄️</div>
+          <h3 class="font-black text-lg mb-2">قاعدة بيانات PostgreSQL محمية</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">فصل كامل بين الشهور (أكتوبر، نوفمبر، إلخ) وكل حصة، مع نسخ احتياطي تلقائي على Google Sheets دون مسح أو تضارب.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">📴</div>
+          <h3 class="font-black text-lg mb-2">يعمل 100% بدون إنترنت + تطبيق أندرويد</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">انقطع الإنترنت في السنتر؟ استمر في رصد الحضور والبحث عن الطلاب، وسيتم رفع التعديلات تلقائياً فور عودة الشبكة.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">🏆</div>
+          <h3 class="font-black text-lg mb-2">تقارير المدرسين وترتيب الطلاب بالدرجات</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">تقرير منفصل لكل مدرس في كل مرحلة (ث1، ث2، ث3) يشمل مجموع الدرجات، النسبة، عدد الحضور والغياب، وترتيب الأوائل جاهز للطباعة.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">📲</div>
+          <h3 class="font-black text-lg mb-2">بطاقة متابعة لولي الأمر عبر واتساب</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">بضغطة زر واحدة أرسل لولي الأمر كشفاً تفصيلياً بحضور الطالب وغيابه ودرجاته في كل المواد مسحوباً برقم هاتف ولي الأمر.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">📷</div>
+          <h3 class="font-black text-lg mb-2">مسح الكشوف الورقية بالكاميرا (AI OCR)</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">صوّر كشف الحضور الورقي بكاميرا الموبايل ليتعرف النظام ذكياً على أسماء وأكواد الطلاب ويرصد الحضور دفعة واحدة.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">🔍</div>
+          <h3 class="font-black text-lg mb-2">بحث عربي ذكي فائق السرعة</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">يعالج اختلاف الهمزات والتاء المربوطة والياء وأخطاء الكتابة، مع بحث بالكود أو الاسم أو التليفون أو المنطقة في أجزاء من الثانية.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">📊</div>
+          <h3 class="font-black text-lg mb-2">لوحة إحصائيات ولوحة شرف تلقائية</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">رسوم بيانية لكثافة المدرسين، نسبة البنين والبنات، الطلاب الأكثر التزاماً، وإنذارات الطلاب المتكرر غيابهم.</p>
+        </div>
+
+        <div class="reveal bg-slate-50 dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:-translate-y-1 transition">
+          <div class="text-3xl mb-3">🔐</div>
+          <h3 class="font-black text-lg mb-2">صلاحيات وسجل رقابة كامل (Audit Log)</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 font-semibold leading-relaxed">حسابات منفصلة للمدير العام والمشرفين، مع تسجيل كل حركة (من عدّل الدرجة؟ ومتى؟ ولأي طالب؟) لمنع أي تلاعب.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Center Time & Cost Savings Calculator -->
+  <section id="roi" class="py-16 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 reveal">
+    <div class="glass rounded-3xl p-6 sm:p-10 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <div class="text-center mb-8">
+        <span class="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">احسب التوفير لسنترك</span>
+        <h2 class="text-2xl sm:text-3xl font-black mt-1">كم ساعة عمل ومجهود يوفرها النظام شهرياً؟</h2>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-8 items-center">
+        <div class="space-y-6">
+          <div>
+            <div class="flex justify-between font-bold text-sm mb-2">
+              <span>عدد الطلاب في السنتر:</span>
+              <span class="text-sky-600 dark:text-sky-400 font-black"><span id="calcStudentsVal">600</span> طالب</span>
+            </div>
+            <input type="range" id="calcStudents" min="100" max="3000" step="50" value="600" class="w-full accent-sky-600 cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between font-bold text-sm mb-2">
+              <span>عدد المدرسين بالسنتر:</span>
+              <span class="text-indigo-600 dark:text-indigo-400 font-black"><span id="calcTeachersVal">12</span> مدرس</span>
+            </div>
+            <input type="range" id="calcTeachers" min="2" max="40" step="1" value="12" class="w-full accent-indigo-600 cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl p-6 space-y-4 border border-slate-700">
+          <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+            <span class="text-xs text-slate-400 font-bold">ساعات العمل اليدوي الموفرة شهرياً:</span>
+            <span class="text-2xl font-black text-emerald-400" id="savedHours">96 ساعة</span>
+          </div>
+          <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+            <span class="text-xs text-slate-400 font-bold">تكلفة الطالب الواحد عليك في النظام:</span>
+            <span class="text-xl font-black text-amber-400" id="costPerStudent">1.6 ج.م / شهر</span>
+          </div>
+          <p class="text-xs text-slate-300 font-semibold leading-relaxed">
+            بدلاً من ضياع ساعات المشرفين في تجميع شيتات الإكسيل والرد على أولياء الأمور هاتفياً، كل الكشوف وتقارير الواتساب تصبح جاهزة بضغطة زر.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing Section -->
+  <section id="pricing" class="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal">
+    <div class="text-center mb-10">
+      <span class="text-sky-600 dark:text-sky-400 font-extrabold text-sm">باقات مرنة تناسب حجم سنترك</span>
+      <h2 class="text-2xl sm:text-4xl font-black mt-1">امتلك النظام باسم وشعار مركزك التعليمي</h2>
+
+      <div class="inline-flex items-center p-1.5 rounded-2xl bg-slate-200/80 dark:bg-slate-800 mt-6 text-xs sm:text-sm font-extrabold">
+        <button id="btnMonthly" class="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 shadow-sm transition">اشتراك شهري</button>
+        <button id="btnAnnual" class="px-4 py-2 rounded-xl transition">اشتراك سنوي <span class="text-emerald-600 dark:text-emerald-400">(وفر 20%)</span></button>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-6 items-stretch">
+      <!-- Plan 1 -->
+      <div class="glass rounded-3xl p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-sm">
+        <div>
+          <span class="text-xs font-black px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">للمراكز الناشئة والمدرسين</span>
+          <h3 class="text-xl font-black mt-4">باقة البداية (Starter)</h3>
+          <div class="my-5">
+            <span class="text-4xl font-black price-val" data-monthly="690" data-annual="550">690</span>
+            <span class="text-sm text-slate-500 font-bold">ج.م / شهرياً</span>
+          </div>
+          <ul class="space-y-3 text-sm font-semibold text-slate-600 dark:text-slate-300 mb-6">
+            <li>✅ حتى <strong>400 طالب</strong> نشط</li>
+            <li>✅ حتى <strong>3 حسابات مشرفين</strong></li>
+            <li>✅ مصفوفة رصد الحضور والدرجات (8 حصص)</li>
+            <li>✅ تقارير أولياء الأمور عبر واتساب</li>
+            <li>✅ كشوف PDF وترتيب الأوائل بالدرجات</li>
+          </ul>
+        </div>
+        <button onclick="choosePlan('باقة البداية (Starter - 690 ج.م/شهر)')" class="w-full py-3.5 rounded-xl border-2 border-sky-600 text-sky-700 dark:text-sky-400 hover:bg-sky-600 hover:text-white font-black text-sm transition">اختر باقة البداية</button>
+      </div>
+
+      <!-- Plan 2 (Featured) -->
+      <div class="relative rounded-3xl p-7 bg-gradient-to-b from-slate-900 to-indigo-950 text-white border-2 border-sky-500 shadow-2xl flex flex-col justify-between transform md:-translate-y-3">
+        <span class="absolute -top-3.5 right-6 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black shadow">الأكثر طلباً للسناتر 🔥</span>
+        <div>
+          <span class="text-xs font-black px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">مثل نسخة سنتر الأرائج</span>
+          <h3 class="text-xl font-black mt-4">باقة السنتر المتكامل (Center Pro)</h3>
+          <div class="my-5">
+            <span class="text-4xl font-black text-sky-400 price-val" data-monthly="990" data-annual="790">990</span>
+            <span class="text-sm text-slate-300 font-bold">ج.م / شهرياً</span>
+          </div>
+          <ul class="space-y-3 text-sm font-semibold text-slate-200 mb-6">
+            <li>✅ حتى <strong>1,500 طالب</strong> + مدرسين بلا حدود</li>
+            <li>✅ <strong>باسم ولوجو سنترك</strong> على رابط خاص</li>
+            <li>✅ قاعدة بيانات <strong>PostgreSQL</strong> سحابية مستقلة</li>
+            <li>✅ مزامنة لحظية بين كافة المشرفين + سجل رقابة</li>
+            <li>✅ مسح الكشوف بالكاميرا (AI OCR) + عمل بدون إنترنت</li>
+            <li>✅ نقل واستيراد شيتات الإكسيل القديمة مجاناً</li>
+          </ul>
+        </div>
+        <button onclick="choosePlan('باقة السنتر المتكامل (Center Pro - 990 ج.م/شهر)')" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-black text-sm shadow-lg transition">احجز باقة السنتر المتكامل 🚀</button>
+      </div>
+
+      <!-- Plan 3 -->
+      <div class="glass rounded-3xl p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-sm">
+        <div>
+          <span class="text-xs font-black px-3 py-1 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300">للفروع المتعددة والأكاديميات</span>
+          <h3 class="text-xl font-black mt-4">باقة المؤسسات (Enterprise + APK)</h3>
+          <div class="my-5">
+            <span class="text-4xl font-black price-val" data-monthly="1890" data-annual="1490">1890</span>
+            <span class="text-sm text-slate-500 font-bold">ج.م / شهرياً</span>
+          </div>
+          <ul class="space-y-3 text-sm font-semibold text-slate-600 dark:text-slate-300 mb-6">
+            <li>✅ <strong>عدد طلاب وفروع غير محدود</strong></li>
+            <li>✅ تطبيق <strong>Android APK</strong> خاص باسم السنتر</li>
+            <li>✅ دومين رسمي خاص (مثال: `yourcenter.com`)</li>
+            <li>✅ بوابة استعلام خاصة لولي الأمر بالكود</li>
+            <li>✅ دعم فني VIP وتدريب المشرفين مجاناً</li>
+          </ul>
+        </div>
+        <button onclick="choosePlan('باقة المؤسسات (Enterprise + APK - 1890 ج.م/شهر)')" class="w-full py-3.5 rounded-xl border-2 border-indigo-600 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white font-black text-sm transition">تواصل لباقة المؤسسات</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Order / Demo Request Form -->
+  <section id="order-form" class="py-16 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 reveal">
+    <div class="glass rounded-3xl p-6 sm:p-10 border border-slate-200 dark:border-slate-800 shadow-2xl">
+      <div class="text-center mb-8">
+        <span class="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">جهّز سنترك في 24 ساعة</span>
+        <h2 class="text-2xl sm:text-3xl font-black mt-1">اطلب نسخة خاصة باسم مركزك التعليمي</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 font-semibold mt-2">سنقوم بنقل بيانات شيتاتك الحالية وتجهيز حسابات المشرفين مجاناً</p>
+      </div>
+
+      <form id="centerOrderForm" class="space-y-4">
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-bold mb-1.5">اسمك / اسم السنتر التعليمي</label>
+            <input type="text" id="centerName" required placeholder="مثال: سنتر الأوائل التعليمي" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">المحافظة / المنطقة</label>
+            <input type="text" id="centerCity" required placeholder="مثال: القليوبية / القاهرة / الجيزة" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-bold mb-1.5">عدد الطلاب التقريبي</label>
+            <select id="centerSize" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:border-sky-500">
+              <option value="أقل من 400 طالب">أقل من 400 طالب</option>
+              <option value="من 400 إلى 1000 طالب" selected>من 400 إلى 1000 طالب</option>
+              <option value="من 1000 إلى 2000 طالب">من 1000 إلى 2000 طالب</option>
+              <option value="أكثر من 2000 طالب">أكثر من 2000 طالب</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">الباقة المطلوبة</label>
+            <select id="centerPlan" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:border-sky-500">
+              <option value="باقة البداية (Starter - 690 ج.م/شهر)">باقة البداية (Starter - 690 ج.م/شهر)</option>
+              <option value="باقة السنتر المتكامل (Center Pro - 990 ج.م/شهر)" selected>باقة السنتر المتكامل (Center Pro - 990 ج.م/شهر)</option>
+              <option value="باقة المؤسسات (Enterprise + APK - 1890 ج.م/شهر)">باقة المؤسسات (Enterprise + APK - 1890 ج.م/شهر)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg shadow-emerald-600/25 transition transform hover:-translate-y-0.5">
+          تواصل معنا عبر واتساب لتفعيل نسختك فوراً 💬
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm font-bold text-slate-500 dark:text-slate-400">
+      <div>
+        <p class="text-slate-800 dark:text-slate-200 font-black">أرائج مانجر PRO لإدارة المراكز التعليمية — تطوير Nour Tech</p>
+        <p class="text-xs mt-0.5">جميع الحقوق محفوظة © 2026</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+        <a href="/app" class="text-sky-600 dark:text-sky-400 hover:underline font-extrabold">🔐 بوابة دخول المشرفين</a>
+        <span>|</span>
+        <a href="/app?demo=1" class="hover:text-indigo-600 transition">النسخة التجريبية</a>
+        <span>|</span>
+        <a href="/for-teachers" class="text-amber-600 dark:text-amber-400 hover:underline">للمدرسين: منصة عِلم الأونلاين</a>
+        <span>|</span>
+        <a href="https://wa.me/201002169889" class="text-emerald-600 dark:text-emerald-400 hover:underline">واتساب: 01002169889</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Dark Mode Toggle
+    const themeToggle = document.getElementById('themeToggle');
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      themeToggle.textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    // Scroll Reveal
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+    // Interactive Tour Data
+    const tourData = {
+      matrix: {
+        badge: 'رصد سريع ودقيق بدون أخطاء',
+        title: 'مصفوفة حضور ودرجات منفصلة لكل شهر ولكل مدرس',
+        desc: 'اختر المرحلة والمادة والمدرس والشهر الدراسي، وارصد حضور الطالب (✓) أو غيابه (غ) أو درجته (مثل 14/15) بضغطة واحدة، أو استخدم الرصد الجماعي للحصة بالكامل في ثوانٍ.',
+        bullets: ['عزل تام بين شهور السنة الدراسية (أكتوبر، نوفمبر، إلخ)', 'حساب تلقائي لنسبة التزام الطالب ومتوسط درجاته', 'حفظ فوري في قاعدة بيانات PostgreSQL ومزامنة مع باقي المشرفين']
+      },
+      whatsapp: {
+        badge: 'تواصل فوري مع أولياء الأمور',
+        title: 'بطاقة متابعة شاملة لولي الأمر على واتساب بضغطة زر',
+        desc: 'يولّد النظام رسالة واتساب منسقة واحترافية باسم الطالب ورقم ولي أمره تشمل كل المواد المسجل بها، عدد مرات الحضور والغياب، ودرجات الامتحانات في الشهر المحدد.',
+        bullets: ['إرسال فردي لولي أمر طالب أو تقارير جماعية مجمعة', 'إمكانية طباعة بطاقة الطالب كصفحة PDF أنيقة', 'يرفع ثقة أولياء الأمور في انضباط السنتر بنسبة 100%']
+      },
+      ranking: {
+        badge: 'تقارير رسمية جاهزة للطباعة',
+        title: '4 أنواع تقارير PDF + ترتيب أوائل كل مدرس بالدرجات',
+        desc: 'استخرج كشف طلاب المدرس، كشف رصد الحصص (1-8)، سجل المرحلة الكامل، أو تقرير ترتيب الطلاب تنازلياً حسب مجموع الدرجات مع عدد الحضور والغياب لكل مرحلة منفصلة.',
+        bullets: ['تمييز تلقائي للمراكز الثلاثة الأولى (🥇 🥈 🥉)', 'إمكانية طباعة مدرس واحد أو جميع المدرسين دفعة واحدة', 'تنسيق طباعة A4 رسمي جاهز بتوقيع المشرف والمدرس']
+      },
+      ocr: {
+        badge: 'ذكاء اصطناعي داخل السنتر',
+        title: 'صوّر الكشف الورقي بالكاميرا وسجّل الحضور تلقائياً',
+        desc: 'هل ما زال بعض المساعدين يكتبون في كشوف ورقية؟ افتح الكاميرا من داخل المنصة، التقط صورة الكشف، وسيقوم محرك المطابقة العربي الذكي بالتعرف على الطلاب ورصدهم.',
+        bullets: ['يدعم الكاميرا الحية أو رفع صورة من الموبايل', 'مطابقة ذكية للأسماء العربية والأكواد', 'مراجعة وتأكيد النتائج قبل الحفظ النهائي']
+      },
+      audit: {
+        badge: 'أمان ورقابة إدارية كاملة',
+        title: 'صلاحيات محددة للمشرفين وسجل رقابة لا يقبل التلاعب',
+        desc: 'يتحكم المدير العام في إضافة وحذف حسابات المشرفين، ويرصد سجل العمليات (Audit Log) كل تعديل أو إضافة أو حذف بالوقت والتاريخ واسم المشرف.',
+        bullets: ['حماية إعدادات الإدارة للمدير العام فقط', 'سجل عمليات مركزي محفوظ في قاعدة البيانات', 'نسخة احتياطية إضافية على Google Sheets']
+      }
+    };
+
+    function renderTour(key) {
+      const d = tourData[key];
+      document.getElementById('tourDisplay').innerHTML = `
+        <div class="grid md:grid-cols-12 gap-8 items-center">
+          <div class="md:col-span-7 space-y-4">
+            <span class="inline-block px-3 py-1 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 text-xs font-black">${d.badge}</span>
+            <h3 class="text-xl sm:text-2xl font-black">${d.title}</h3>
+            <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-semibold leading-relaxed">${d.desc}</p>
+            <ul class="space-y-2 text-sm font-bold text-slate-700 dark:text-slate-200 pt-1">
+              ${d.bullets.map(b => `<li class="flex items-center gap-2"><span class="text-emerald-500">✔</span><span>${b}</span></li>`).join('')}
+            </ul>
+          </div>
+          <div class="md:col-span-5 bg-gradient-to-br from-sky-600 to-indigo-700 text-white rounded-2xl p-6 text-center space-y-4 shadow-lg">
+            <div class="text-4xl">🎯</div>
+            <div class="font-black text-lg">جرّب هذه الميزة بنفسك الآن!</div>
+            <p class="text-xs text-sky-100 font-semibold leading-relaxed">افتح النسخة التجريبية التفاعلية ببيانات جاهزة وجرب كل الأزرار والتقارير بحرية تامة بدون تسجيل حساب.</p>
+            <a href="/app?demo=1" class="inline-block w-full py-3 rounded-xl bg-white text-slate-900 hover:bg-sky-50 font-black text-sm shadow transition">تشغيل النسخة التجريبية ←</a>
+          </div>
+        </div>
+      `;
+    }
+    renderTour('matrix');
+
+    document.querySelectorAll('.preview-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderTour(btn.dataset.tab);
+      });
+    });
+
+    // Savings Calculator
+    const calcStudents = document.getElementById('calcStudents');
+    const calcTeachers = document.getElementById('calcTeachers');
+    function updateCalc() {
+      const s = +calcStudents.value;
+      const t = +calcTeachers.value;
+      const hours = Math.round((s * 0.09) + (t * 3.5));
+      const perSt = (990 / s).toFixed(1);
+      document.getElementById('calcStudentsVal').textContent = s.toLocaleString('en-US');
+      document.getElementById('calcTeachersVal').textContent = t.toLocaleString('en-US');
+      document.getElementById('savedHours').textContent = hours + ' ساعة عمل';
+      document.getElementById('costPerStudent').textContent = perSt + ' ج.م / شهر';
+    }
+    calcStudents.addEventListener('input', updateCalc);
+    calcTeachers.addEventListener('input', updateCalc);
+    updateCalc();
+
+    // Billing Switch
+    const btnMonthly = document.getElementById('btnMonthly');
+    const btnAnnual = document.getElementById('btnAnnual');
+    function setBilling(mode) {
+      document.querySelectorAll('.price-val').forEach(el => {
+        el.textContent = mode === 'annual' ? el.dataset.annual : el.dataset.monthly;
+      });
+      if (mode === 'annual') {
+        btnAnnual.classList.add('bg-white', 'dark:bg-slate-900', 'shadow-sm');
+        btnMonthly.classList.remove('bg-white', 'dark:bg-slate-900', 'shadow-sm');
+      } else {
+        btnMonthly.classList.add('bg-white', 'dark:bg-slate-900', 'shadow-sm');
+        btnAnnual.classList.remove('bg-white', 'dark:bg-slate-900', 'shadow-sm');
+      }
+    }
+    btnMonthly.addEventListener('click', () => setBilling('monthly'));
+    btnAnnual.addEventListener('click', () => setBilling('annual'));
+
+    function choosePlan(plan) {
+      document.getElementById('centerPlan').value = plan;
+      document.getElementById('order-form').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    document.getElementById('centerOrderForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('centerName').value.trim();
+      const city = document.getElementById('centerCity').value.trim();
+      const size = document.getElementById('centerSize').value;
+      const plan = document.getElementById('centerPlan').value;
+      const msg = `السلام عليكم م. نور الدين،\nأرغب في طلب نسخة خاصة من نظام إدارة السناتر (Araij Manager Pro):\n- اسم السنتر: ${name}\n- المنطقة/المحافظة: ${city}\n- عدد الطلاب: ${size}\n- الباقة المطلوبة: ${plan}`;
+      window.open(`https://wa.me/201002169889?text=${encodeURIComponent(msg)}`, '_blank');
+    });
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
   "name": "سنتر الارائج التعليمي",
   "short_name": "سنتر الارائج",
   "description": "منصة إدارة ومتابعة الطلاب ورصد الحضور والغياب والتقارير الأكاديمية",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0b1120",
@@ -37,14 +37,14 @@
       "name": "الطلاب",
       "short_name": "الطلاب",
       "description": "عرض قائمة الطلاب",
-      "url": "/?tab=students",
+      "url": "/app?tab=students",
       "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "رصد الحضور",
       "short_name": "الحضور",
       "description": "رصد الحضور والغياب الجماعي",
-      "url": "/?tab=attendance",
+      "url": "/app?tab=attendance",
       "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
     }
   ]

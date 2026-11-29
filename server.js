@@ -96,7 +96,7 @@ function initDatabase() {
   }
 }
 
-function saveDatabase(changedStudents = null) {
+function saveDatabase(changedStudents = null, syncSqliteAll = false) {
   try {
     if (!Array.isArray(students) || students.length === 0) {
       console.warn('[DB] Refusing to overwrite students_db.json with empty or invalid array');
@@ -105,10 +105,13 @@ function saveDatabase(changedStudents = null) {
     fs.writeFileSync(DB_FILE, JSON.stringify(students, null, 2), 'utf8');
     const dataJsPath = path.join(__dirname, 'data.js');
     fs.writeFileSync(dataJsPath, `window.STUDENTS_DATA = ${JSON.stringify(students, null, 2)};\n`, 'utf8');
-    const targets = Array.isArray(changedStudents) && changedStudents.length > 0 ? changedStudents : students;
-    targets.forEach(st => dbInstance.syncFullStudent(st));
-    if (dbInstance.hasPostgres && Array.isArray(changedStudents) && changedStudents.length > 0) {
-      dbInstance.pgSyncStudents(changedStudents).catch(err => console.error('[DB/PG] Async sync error:', err.message));
+    if (Array.isArray(changedStudents) && changedStudents.length > 0) {
+      dbInstance.syncStudentsSqliteBatch(changedStudents);
+      if (dbInstance.hasPostgres) {
+        dbInstance.pgSyncStudents(changedStudents).catch(err => console.error('[DB/PG] Async sync error:', err.message));
+      }
+    } else if (syncSqliteAll) {
+      dbInstance.syncStudentsSqliteBatch(students);
     }
   } catch (err) {
     console.error('[DB] Error saving students_db.json / data.js:', err);
@@ -168,6 +171,7 @@ function cleanCorruptedData() {
   const fix = str => String(str).replace(TOKEN_RE, t => BAD_RE.test(t) ? (guess(t) || t) : t);
 
   let fixedStudents = 0, mergedDupes = 0, renamed = 0, removedPlaceholders = 0, unresolved = 0;
+  const fixedList = [];
   students.forEach(s => {
     let touched = false;
     ['name', 'area', 'specialization'].forEach(k => {
@@ -202,9 +206,10 @@ function cleanCorruptedData() {
       }
       s._searchString = `${s.code} ${s.name} ${s.phone || ''} ${s.parentPhone || ''} ${s.area || ''} ${s.grade || ''} ${s.specialization || ''}`.toLowerCase();
       fixedStudents++;
+      fixedList.push(s);
     }
   });
-  if (fixedStudents) saveDatabase();
+  if (fixedStudents) saveDatabase(fixedList);
   console.log(`[Cleanup] students fixed: ${fixedStudents}, duplicate subjects merged: ${mergedDupes}, subjects renamed: ${renamed}, placeholders removed: ${removedPlaceholders}, unresolved: ${unresolved}`);
 }
 
@@ -1073,7 +1078,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '6.3.0',
+    version: '6.6.0',
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
     studentsCount: students.length,
@@ -1139,13 +1144,23 @@ app.get('/api/get_students', (req, res) => {
   res.json(active);
 });
 
+// Public B2B SaaS Landing Page for Educational Center Owners (Root /)
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'center-landing.html'));
+});
+
+// Core Center Management App & Staff Portal (/app and /login)
+app.get(['/app', '/login'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
 // B2B Landing Page for Teachers
 app.get('/for-teachers', (req, res) => {
   res.sendFile(path.join(__dirname, 'for-teachers.html'));
 });
 
-// Serve static frontend assets
-app.use(express.static(__dirname));
+// Serve static frontend assets (index: false so / serves center-landing.html above)
+app.use(express.static(__dirname, { index: false }));
 
 // Single Page Application Fallback
 app.get('*', (req, res) => {
