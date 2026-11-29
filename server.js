@@ -1173,7 +1173,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.0.0',
+    version: '7.1.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
@@ -1564,8 +1564,9 @@ app.get('/api/get_students', (req, res) => {
   res.json(active);
 });
 
-// Public B2B SaaS Landing Page for Educational Center Owners (Root /)
-app.get('/', (req, res) => {
+// Public B2B SaaS Landing Page for Educational Center Owners (Root / and /landing)
+app.get(['/', '/landing', '/for-centers'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'center-landing.html'));
 });
 
@@ -1579,9 +1580,9 @@ app.get('/parent', (req, res) => {
   res.sendFile(path.join(__dirname, 'parent-portal.html'));
 });
 
-// B2B Landing Page for Teachers
+// Redirect legacy /for-teachers path to Araij Center Landing Page (no Elm platform mixup)
 app.get('/for-teachers', (req, res) => {
-  res.sendFile(path.join(__dirname, 'for-teachers.html'));
+  res.redirect(302, '/');
 });
 
 // Serve static frontend assets (index: false so / serves center-landing.html above)
