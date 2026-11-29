@@ -2197,7 +2197,7 @@ function initData() {
     window.STUDENTS_DATA = window._demoStudentsCache;
     allStudents = window._demoStudentsCache.map(st => {
       st._metrics = calculateStudentMetrics(st);
-      st._searchString = buildSearchString(st);
+      st._searchString = buildStudentSearchString(st);
       return st;
     });
     filteredStudents = [...allStudents];

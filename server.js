@@ -1173,7 +1173,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.2.0',
+    version: '7.3.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,

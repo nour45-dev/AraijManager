@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.2') {
+            if (k !== 'araij-manager-v7.3') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -862,110 +862,109 @@
   <!-- ============================================================ -->
   <div id="appContainer" class="hidden min-h-screen flex flex-col" style="display: none;">
     
-    <!-- TOP NAVBAR -->
-    <header class="sticky top-0 z-40 glass-panel border-b border-slate-200 bg-white/95">
-      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">
-        
-        <!-- Back Button & Brand Logo & Title -->
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <button id="globalBackBtn" onclick="appGoBack()" class="hidden items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-sky-50 to-blue-50 hover:from-sky-100 hover:to-blue-100 text-sky-800 hover:text-sky-950 text-xs sm:text-sm font-black transition-all border border-sky-300 shadow-sm shrink-0 cursor-pointer active:scale-95" title="رجوع للصفحة السابقة">
-            <i data-lucide="arrow-right" class="w-4 h-4 text-sky-700"></i>
-            <span>رجوع</span>
-          </button>
-          <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl overflow-hidden bg-white flex items-center justify-center shadow-lg shadow-sky-500/15 ring-2 ring-sky-400/20 p-0.5 shrink-0">
-            <img src="logo.png" alt="سنتر الأرائج التعليمي" class="w-full h-full object-contain">
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 sm:gap-2">
-              <h1 id="headerCenterTitle" class="text-sm sm:text-lg md:text-xl font-black tracking-tight text-sky-800 truncate" style="color: #0369a1 !important;">
-                سنتر الأرائج التعليمي
-              </h1>
-              <span class="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0">PRO v2</span>
+    <!-- TOP NAVBAR (2-Row Executive Layout — Zero Crowding on All Screens) -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-200 bg-white/95 shadow-sm">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <!-- Row 1: Brand Identity + Quick Utilities & User Profile -->
+        <div class="h-14 sm:h-16 flex items-center justify-between gap-3">
+          
+          <!-- Back Button & Brand Logo & Title -->
+          <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button id="globalBackBtn" onclick="appGoBack()" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-50 to-blue-50 hover:from-sky-100 hover:to-blue-100 text-sky-800 hover:text-sky-950 text-xs font-black transition-all border border-sky-300 shadow-sm shrink-0 cursor-pointer active:scale-95" title="رجوع للصفحة السابقة">
+              <i data-lucide="arrow-right" class="w-4 h-4 text-sky-700"></i>
+              <span>رجوع</span>
+            </button>
+            <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl overflow-hidden bg-white flex items-center justify-center shadow-md shadow-sky-500/10 ring-2 ring-sky-400/20 p-0.5 shrink-0">
+              <img src="logo.png" alt="سنتر الأرائج التعليمي" class="w-full h-full object-contain">
             </div>
-            <p id="headerCenterSubtitle" class="text-[11px] text-slate-500 font-medium hidden md:block truncate">لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور</p>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 sm:gap-2">
+                <h1 id="headerCenterTitle" class="text-sm sm:text-lg md:text-xl font-black tracking-tight text-sky-800 truncate" style="color: #0369a1 !important;">
+                  سنتر الأرائج التعليمي
+                </h1>
+                <span class="hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0">PRO v7</span>
+              </div>
+              <p id="headerCenterSubtitle" class="text-[11px] text-slate-500 font-semibold hidden sm:block truncate">لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور</p>
+            </div>
+          </div>
+
+          <!-- Current User Info & Action Buttons -->
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button onclick="triggerUniversalSync(false)" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95" title="مزامنة وتحديث البيانات لحظياً بين كافة الأجهزة والسحابة">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="navPullIcon"></i>
+              <span class="hidden lg:inline">مزامنة فورية</span>
+            </button>
+
+            <button onclick="installPWAApp()" id="btnPwaInstall" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-md shadow-indigo-600/20 text-xs font-bold transition-all flex items-center gap-1 active:scale-95" title="تثبيت التطبيق على الموبايل">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span class="hidden xl:inline">تثبيت التطبيق</span>
+            </button>
+
+            <button onclick="openQrScannerModal()" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold transition-all flex items-center gap-1.5 active:scale-95" title="مسح باركود كارنيه الطالب QR">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5 text-amber-600"></i>
+              <span class="hidden xl:inline">مسح QR</span>
+            </button>
+
+            <button onclick="openSheetsSyncModal()" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer" title="حالة الربط المباشر اللحظي عبر ريلوي (Railway Live Sync)">
+              <span id="railwayStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="railwayStatusBadgeText" class="hidden xl:inline">متصل سحابياً ⚡</span>
+            </button>
+
+            <button onclick="openSheetsSyncModal()" class="hidden p-2 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold items-center gap-1" title="إعدادات Google Sheets">
+              <span id="sheetsStatusBadgeText">Sheets</span>
+              <span id="sheetsStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+            </button>
+
+            <div class="text-left hidden md:block px-2 border-r border-slate-200">
+              <div id="headerUserName" class="text-xs font-extrabold text-slate-800 leading-tight">م. وفاء</div>
+              <div id="headerUserRole" class="text-[10px] text-sky-600 font-bold leading-tight">المدير العام</div>
+            </div>
+
+            <button onclick="handleLogout()" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-all flex items-center gap-1 active:scale-95" title="تسجيل الخروج">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">خروج</span>
+            </button>
           </div>
         </div>
 
-        <!-- Navigation Tabs (Desktop / Tablet) -->
-        <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
-          <button onclick="switchTab('dashboard')" id="nav_dashboard" class="nav-btn active-nav-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-            <span>الرئيسية</span>
-          </button>
-          <button onclick="switchTab('students')" id="nav_students" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="users" class="w-4 h-4"></i>
-            <span>الطلاب والبحث</span>
-          </button>
-          <button onclick="switchTab('attendance_matrix')" id="nav_attendance_matrix" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="calendar-check" class="w-4 h-4 text-emerald-600"></i>
-            <span>رصد الحضور</span>
-          </button>
-          <button onclick="switchTab('register')" id="nav_register" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="user-plus" class="w-4 h-4 text-sky-600"></i>
-            <span>تسجيل طالب</span>
-          </button>
-          <button onclick="switchTab('analytics')" id="nav_analytics" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="bar-chart-3" class="w-4 h-4 text-purple-600"></i>
-            <span>الإحصائيات والتحليلات</span>
-          </button>
-          <button onclick="switchTab('pdf_reports')" id="nav_pdf_reports" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="file-text" class="w-4 h-4 text-amber-600"></i>
-            <span>تقارير PDF</span>
-          </button>
-          <button onclick="switchTab('users_mgmt')" id="nav_users_mgmt" class="nav-btn text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-            <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
-            <span>المستخدمين</span>
-          </button>
-          <a href="/parent" target="_blank" class="nav-btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0" title="فتح بوابة استعلام ولي الأمر والطالب">
-            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
-            <span>بوابة ولي الأمر</span>
+        <!-- Row 2: Clean Spacious Navigation Tabs (Desktop / Tablet) -->
+        <div class="hidden md:flex items-center justify-between gap-2 py-2 border-t border-slate-100">
+          <nav class="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80">
+            <button onclick="switchTab('dashboard')" id="nav_dashboard" class="nav-btn active-nav-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+              <span>الرئيسية</span>
+            </button>
+            <button onclick="switchTab('students')" id="nav_students" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="users" class="w-4 h-4"></i>
+              <span>الطلاب والبحث</span>
+            </button>
+            <button onclick="switchTab('attendance_matrix')" id="nav_attendance_matrix" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="calendar-check" class="w-4 h-4 text-emerald-600"></i>
+              <span>رصد الحضور والمصروفات</span>
+            </button>
+            <button onclick="switchTab('register')" id="nav_register" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="user-plus" class="w-4 h-4 text-sky-600"></i>
+              <span>تسجيل طالب</span>
+            </button>
+            <button onclick="switchTab('analytics')" id="nav_analytics" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-purple-600"></i>
+              <span>الإحصائيات والأوائل</span>
+            </button>
+            <button onclick="switchTab('pdf_reports')" id="nav_pdf_reports" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-4 h-4 text-amber-600"></i>
+              <span>تقارير PDF</span>
+            </button>
+            <button onclick="switchTab('users_mgmt')" id="nav_users_mgmt" class="nav-btn text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="settings" class="w-4 h-4 text-indigo-600"></i>
+              <span>الإعدادات والمشرفين</span>
+            </button>
+          </nav>
+
+          <a href="/parent" target="_blank" class="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0" title="فتح بوابة استعلام ولي الأمر والطالب">
+            <i data-lucide="external-link" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span>بوابة استعلام ولي الأمر والطالب</span>
           </a>
-        </nav>
-
-        <!-- Current User Info & Action Buttons -->
-        <div class="flex items-center gap-1 sm:gap-1.5 md:gap-2 shrink-0">
-          <!-- Instant Central Universal Sync Button (Real-time update) -->
-          <button onclick="triggerUniversalSync(false)" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95" title="مزامنة وتحديث البيانات لحظياً بين كافة الأجهزة والسحابة">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="navPullIcon"></i>
-            <span class="hidden xl:inline">مزامنة فورية 🔄</span>
-          </button>
-
-          <!-- PWA Install App Button -->
-          <button onclick="installPWAApp()" id="btnPwaInstall" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-lg shadow-indigo-600/20 text-xs font-bold transition-all flex items-center gap-1 active:scale-95 animate-pulse" title="تثبيت التطبيق على الموبايل">
-            <i data-lucide="download" class="w-3.5 h-3.5"></i>
-            <span class="hidden 2xl:inline">تثبيت 📲</span>
-          </button>
-
-          <!-- Camera scan button -->
-          <button onclick="openCameraScanModal()" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95" title="تصوير ومسح كشف الحضور بالكاميرا">
-            <i data-lucide="camera" class="w-3.5 h-3.5 text-amber-600"></i>
-            <span class="hidden 2xl:inline">مسح بالكاميرا</span>
-          </button>
-
-          <!-- Railway Live Sync button -->
-          <button onclick="openSheetsSyncModal()" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer" title="حالة الربط المباشر اللحظي عبر ريلوي (Railway Live Sync)">
-            <span id="railwayStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span id="railwayStatusBadgeText" class="hidden 2xl:inline">ريلوي متصل ⚡</span>
-          </button>
-
-          <!-- Sheets button -->
-          <button onclick="openSheetsSyncModal()" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95" title="إعدادات الربط المباشر مع Google Sheets">
-            <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
-            <span id="sheetsStatusBadgeText" class="hidden 2xl:inline">ربط Google Sheets</span>
-            <span id="sheetsStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
-          </button>
-
-          <div class="text-left hidden lg:block">
-            <div id="headerUserName" class="text-xs font-bold text-slate-800">م. وفاء</div>
-            <div id="headerUserRole" class="text-[10px] text-sky-600 font-bold">المدير العام</div>
-          </div>
-
-          <button onclick="handleLogout()" class="p-2 sm:p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-all flex items-center gap-1 active:scale-95" title="تسجيل الخروج">
-            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">خروج</span>
-          </button>
         </div>
-
       </div>
     </header>
 
@@ -1588,33 +1587,33 @@
         
         <div class="glass-panel p-6 rounded-3xl space-y-6 border border-slate-700/80">
           
-          <div class="border-b border-slate-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="border-b border-slate-200 pb-4 space-y-4">
             <div class="flex items-center gap-3">
-              <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 shrink-0">
                 <i data-lucide="calendar-check" class="w-6 h-6"></i>
               </div>
               <div>
-                <h3 class="text-lg font-bold text-slate-900">رصد الحضور والغياب والدرجات السريع (Live Matrix)</h3>
-                <p class="text-xs text-slate-400">سجل حضور الحصص من 1 إلى 8 بنقرة واحدة لجميع طلاب المادة</p>
+                <h3 class="text-lg font-black text-slate-900">رصد الحضور والغياب والدرجات والمصروفات السريع (Live Matrix)</h3>
+                <p class="text-xs text-slate-500 font-semibold">سجل حضور الحصص من 1 إلى 8 وحالة سداد الشهر بنقرة واحدة لجميع طلاب المادة</p>
               </div>
             </div>
 
             <!-- Controls: Stage, Subject, Teacher, Instant Search & Bulk Action -->
             <div class="space-y-3">
-              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                <select id="matrixGradeSelect" onchange="onMatrixFilterChange()" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold text-xs focus:ring-1 focus:ring-emerald-500">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <select id="matrixGradeSelect" onchange="onMatrixFilterChange()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 font-bold text-xs focus:ring-2 focus:ring-emerald-500">
                   <option value="ث1">الصف الأول الثانوي (ث1)</option>
                   <option value="ث2">الصف الثاني الثانوي (ث2)</option>
                   <option value="ث3">الصف الثالث الثانوي (ث3)</option>
                 </select>
 
-                <div class="flex items-center gap-1">
-                  <select id="matrixMonthSelect" onchange="onMatrixMonthChange(this.value)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-emerald-300 font-bold text-xs focus:ring-1 focus:ring-emerald-500" title="اختر الشهر الدراسي المطلوب رصده">
-                    <!-- Populated dynamically: شهر 1, شهر 2... -->
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <select id="matrixMonthSelect" onchange="onMatrixMonthChange(this.value)" class="flex-1 min-w-0 bg-white border border-slate-300 rounded-xl px-2.5 py-2.5 text-slate-900 font-bold text-xs focus:ring-2 focus:ring-emerald-500" title="اختر الشهر الدراسي المطلوب رصده">
+                    <!-- Populated dynamically -->
                   </select>
-                  <button type="button" onclick="openNewMonthModal()" class="px-2.5 py-2 bg-emerald-600/30 hover:bg-emerald-600 border border-emerald-500/40 text-emerald-300 hover:text-white rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer" title="فتح شهر دراسي جديد">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    <span class="hidden sm:inline">شهر جديد</span>
+                  <button type="button" onclick="openNewMonthModal()" class="shrink-0 px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer" title="فتح شهر دراسي جديد">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    <span>شهر جديد</span>
                   </button>
                 </div>
 
@@ -2187,7 +2186,7 @@
 
           <!-- Student Basic Info (5 Columns) -->
           <div style="background: linear-gradient(135deg, #f8fafc 0%, #f0f9ff 100%); border: 1px solid #cbd5e1; border-radius: 14px; padding: 12px 16px; margin-bottom: 16px;">
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; font-size: 11px;">
+            <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; font-size: 11px;">
               <div>
                 <span style="color: #64748b; font-weight: 700; display: block; margin-bottom: 2px;">اسم الطالب:</span>
                 <strong id="reportStudentName" style="color: #0f172a; font-size: 13.5px; font-weight: 900; display: block;">-</strong>
@@ -3496,8 +3495,8 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261129_v72"></script>
-  <script src="app.js?v=20261129_v72"></script>
+  <script src="data.js?v=20261129_v73"></script>
+  <script src="app.js?v=20261129_v73"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
