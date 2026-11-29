@@ -233,6 +233,14 @@ class AraijDatabase {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS shared_reports (
+        id TEXT PRIMARY KEY,
+        student_code TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        pdf_base64 TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_teacher ON enrollments(teacher);
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_subject ON enrollments(subject);
       CREATE INDEX IF NOT EXISTS idx_pg_attendance_lookup ON attendance(student_code, subject, month);
@@ -310,6 +318,14 @@ class AraijDatabase {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
         updatedAt TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS shared_reports (
+        id TEXT PRIMARY KEY,
+        studentCode TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        pdfBase64 TEXT NOT NULL,
+        createdAt TEXT
       );
 
       CREATE INDEX IF NOT EXISTS idx_enrollments_teacher ON enrollments(teacher);
@@ -763,6 +779,53 @@ class AraijDatabase {
         );
       }
     }
+  }
+
+  async saveSharedReport(id, studentCode, filename, pdfBase64) {
+    if (!id || !pdfBase64) return;
+    const now = new Date().toISOString();
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.prepare(`
+          INSERT INTO shared_reports (id, studentCode, filename, pdfBase64, createdAt)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET pdfBase64 = excluded.pdfBase64, filename = excluded.filename, createdAt = excluded.createdAt
+        `).run(String(id), String(studentCode || ''), String(filename || 'report.pdf'), String(pdfBase64), now);
+      } catch (e) { console.error('[DB/SQLite] saveSharedReport error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      await this.pool.query(
+        `INSERT INTO shared_reports (id, student_code, filename, pdf_base64, created_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (id) DO UPDATE SET pdf_base64 = EXCLUDED.pdf_base64, filename = EXCLUDED.filename, created_at = NOW()`,
+        [String(id), String(studentCode || ''), String(filename || 'report.pdf'), String(pdfBase64)]
+      );
+    }
+  }
+
+  async getSharedReportById(id) {
+    const cleanId = String(id || '').replace(/\.pdf$/i, '').trim();
+    if (!cleanId) return null;
+    if (this.hasPostgres) {
+      try {
+        const res = await this.pool.query('SELECT id, student_code, filename, pdf_base64 FROM shared_reports WHERE id = $1 LIMIT 1', [cleanId]);
+        if (res.rows && res.rows[0]) {
+          return {
+            id: res.rows[0].id,
+            studentCode: res.rows[0].student_code,
+            filename: res.rows[0].filename,
+            pdfBase64: res.rows[0].pdf_base64
+          };
+        }
+      } catch (e) { console.error('[DB/PG] getSharedReportById error:', e.message); }
+    }
+    if (this.hasSqlite) {
+      try {
+        const row = this.sqlite.prepare('SELECT id, studentCode, filename, pdfBase64 FROM shared_reports WHERE id = ? LIMIT 1').get(cleanId);
+        if (row) return row;
+      } catch (e) { console.error('[DB/SQLite] getSharedReportById error:', e.message); }
+    }
+    return null;
   }
 }
 

@@ -67,7 +67,18 @@ const DEFAULT_CENTER_SETTINGS = {
 };
 
 let centerSettingsCache = JSON.parse(JSON.stringify(DEFAULT_CENTER_SETTINGS));
+let waGatewayConfig = { provider: 'none', instanceId: '', token: '' };
+const demoSharedReports = new Map();
 const customTeachersSet = new Set();
+
+function getPublicSettings() {
+  return {
+    ...centerSettingsCache,
+    waGatewayEnabled: Boolean(waGatewayConfig.provider && waGatewayConfig.provider !== 'none' && waGatewayConfig.instanceId && waGatewayConfig.token),
+    waGatewayProvider: waGatewayConfig.provider || 'none',
+    waInstanceId: waGatewayConfig.instanceId || ''
+  };
+}
 
 function rebuildCustomTeachersSet() {
   customTeachersSet.clear();
@@ -1173,7 +1184,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.4.0',
+    version: '7.5.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
@@ -1294,7 +1305,7 @@ app.get('/api/settings', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'success',
-    settings: centerSettingsCache
+    settings: getPublicSettings()
   });
 });
 
@@ -1322,13 +1333,121 @@ app.post('/api/settings', async (req, res) => {
       rebuildCustomTeachersSet();
       await dbInstance.setSetting('teachersMap', centerSettingsCache.teachersMap);
     }
+    if (incoming.waGateway && typeof incoming.waGateway === 'object') {
+      const prov = String(incoming.waGateway.provider || 'none').trim();
+      const inst = String(incoming.waGateway.instanceId || '').trim();
+      const tok = String(incoming.waGateway.token || '').trim();
+      waGatewayConfig.provider = prov;
+      if (inst || prov === 'none') waGatewayConfig.instanceId = inst;
+      if (tok || prov === 'none') waGatewayConfig.token = tok;
+      await dbInstance.setSetting('waGateway', waGatewayConfig);
+    }
+    const pubSettings = getPublicSettings();
     broadcast({
       type: 'SETTINGS_UPDATE',
-      settings: centerSettingsCache,
+      settings: pubSettings,
       timestamp: Date.now()
     });
-    res.json({ status: 'success', settings: centerSettingsCache });
+    res.json({ status: 'success', settings: pubSettings });
   } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Upload Generated Student/Parent PDF to Cloud Server for Instant Zero-Download WhatsApp Delivery
+app.post('/api/reports/pdf', async (req, res) => {
+  try {
+    const code = String(req.body.code || '').trim();
+    const filename = String(req.body.filename || `report_${code || 'student'}.pdf`).trim();
+    const rawB64 = String(req.body.pdfBase64 || '').replace(/^data:application\/pdf[^,]*,/, '').trim();
+    const isDemo = Boolean(req.body.isDemo);
+
+    if (!rawB64 || rawB64.length < 100) {
+      return res.status(400).json({ status: 'error', message: 'بيانات ملف PDF غير صالحة' });
+    }
+
+    const token = crypto.randomBytes(6).toString('hex');
+    const id = `${code ? code.replace(/[^a-zA-Z0-9_-]/g, '') : 'st'}_${token}`;
+
+    if (isDemo) {
+      if (demoSharedReports.size > 100) {
+        const oldestKey = demoSharedReports.keys().next().value;
+        demoSharedReports.delete(oldestKey);
+      }
+      demoSharedReports.set(id, { id, studentCode: code, filename, pdfBase64: rawB64 });
+    } else {
+      await dbInstance.saveSharedReport(id, code, filename, rawB64);
+    }
+
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.get('host');
+    const pathUrl = `/pdf-report/${id}.pdf`;
+    const fullUrl = host ? `${proto}://${host}${pathUrl}` : pathUrl;
+    res.json({ status: 'success', id, url: fullUrl, path: pathUrl });
+  } catch (err) {
+    console.error('[PDF Host] Upload error:', err.message);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Direct WhatsApp Gateway Document Sender (when UltraMsg / Green-API is configured in Settings)
+app.post('/api/whatsapp/send-pdf', async (req, res) => {
+  try {
+    const cfg = waGatewayConfig;
+    if (!cfg || !cfg.provider || cfg.provider === 'none' || !cfg.instanceId || !cfg.token) {
+      return res.status(400).json({ status: 'error', message: 'بوابة الواتساب التلقائية غير مفعلة' });
+    }
+    const phone = normalizeDigitsServer(req.body.phone || '').replace(/\D/g, '');
+    const pdfUrl = String(req.body.pdfUrl || '').trim();
+    const filename = String(req.body.filename || 'student_report.pdf').trim();
+    const caption = String(req.body.caption || '').trim();
+    if (!phone || !pdfUrl) {
+      return res.status(400).json({ status: 'error', message: 'رقم الهاتف ورابط الملف مطلوبان' });
+    }
+
+    const intlPhone = phone.startsWith('20') ? phone : (phone.startsWith('0') ? '2' + phone : '20' + phone);
+    if (cfg.provider === 'ultramsg') {
+      const apiRes = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cfg.instanceId)}/messages/document`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: cfg.token,
+          to: intlPhone,
+          filename,
+          document: pdfUrl,
+          caption
+        })
+      });
+      const apiJson = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok || apiJson.error) {
+        return res.status(502).json({ status: 'error', message: apiJson.error || 'فشل الإرسال عبر UltraMsg' });
+      }
+      return res.json({ status: 'success', provider: 'ultramsg', result: apiJson });
+    }
+
+    if (cfg.provider === 'greenapi') {
+      const idInst = cfg.instanceId;
+      const prefix = idInst.slice(0, 4);
+      const apiRes = await fetch(`https://${prefix}.api.greenapi.com/waInstance${encodeURIComponent(idInst)}/sendFileByUrl/${encodeURIComponent(cfg.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId: `${intlPhone}@c.us`,
+          urlFile: pdfUrl,
+          fileName: filename,
+          caption
+        })
+      });
+      const apiJson = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok || !apiJson.idMessage) {
+        return res.status(502).json({ status: 'error', message: apiJson.message || 'فشل الإرسال عبر Green-API' });
+      }
+      return res.json({ status: 'success', provider: 'greenapi', result: apiJson });
+    }
+
+    return res.status(400).json({ status: 'error', message: 'مزود بوابة غير مدعوم' });
+  } catch (err) {
+    console.error('[WhatsApp Gateway] Error:', err.message);
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
@@ -1580,6 +1699,25 @@ app.get('/parent', (req, res) => {
   res.sendFile(path.join(__dirname, 'parent-portal.html'));
 });
 
+// Hosted PDF Student/Parent Reports (opens directly in browser/WhatsApp without downloading to staff device)
+app.get('/pdf-report/:id', async (req, res) => {
+  try {
+    const cleanId = String(req.params.id || '').replace(/\.pdf$/i, '').trim();
+    const record = demoSharedReports.get(cleanId) || await dbInstance.getSharedReportById(cleanId);
+    if (!record || !record.pdfBase64) {
+      return res.status(404).send('<h3>عذراً، رابط ملف التقرير غير موجود أو انتهت صلاحيته.</h3>');
+    }
+    const buf = Buffer.from(record.pdfBase64, 'base64');
+    const encodedName = encodeURIComponent(record.filename || `report_${cleanId}.pdf`);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="student_report_${cleanId}.pdf"; filename*=UTF-8''${encodedName}`);
+    res.setHeader('Content-Length', buf.length);
+    res.send(buf);
+  } catch (err) {
+    res.status(500).send('خطأ أثناء فتح ملف PDF');
+  }
+});
+
 // Redirect legacy /for-teachers path to Araij Center Landing Page (no Elm platform mixup)
 app.get('/for-teachers', (req, res) => {
   res.redirect(302, '/');
@@ -1605,6 +1743,13 @@ async function startServer() {
       if (savedSettings.teachersMap && typeof savedSettings.teachersMap === 'object') {
         centerSettingsCache.teachersMap = savedSettings.teachersMap;
         rebuildCustomTeachersSet();
+      }
+      if (savedSettings.waGateway && typeof savedSettings.waGateway === 'object') {
+        waGatewayConfig = {
+          provider: String(savedSettings.waGateway.provider || 'none'),
+          instanceId: String(savedSettings.waGateway.instanceId || ''),
+          token: String(savedSettings.waGateway.token || '')
+        };
       }
     }
   } catch (e) {

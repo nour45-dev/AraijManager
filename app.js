@@ -1899,6 +1899,21 @@ function applyIncomingCenterSettings(settings) {
     TEACHERS = { ...TEACHERS, ...settings.teachersMap };
     rebuildCustomTeachersClientSet();
   }
+  window.CENTER_SETTINGS.waGatewayEnabled = Boolean(settings.waGatewayEnabled);
+  window.CENTER_SETTINGS.waGatewayProvider = settings.waGatewayProvider || 'none';
+  window.CENTER_SETTINGS.waInstanceId = settings.waInstanceId || '';
+
+  const provEl = document.getElementById('settingWaProvider');
+  const instEl = document.getElementById('settingWaInstanceId');
+  const badgeEl = document.getElementById('settingWaStatusBadge');
+  if (provEl && document.activeElement !== provEl) provEl.value = window.CENTER_SETTINGS.waGatewayProvider;
+  if (instEl && document.activeElement !== instEl) instEl.value = window.CENTER_SETTINGS.waInstanceId;
+  if (badgeEl) {
+    badgeEl.textContent = window.CENTER_SETTINGS.waGatewayEnabled ? `✅ متصل (${window.CENTER_SETTINGS.waGatewayProvider})` : 'غير مفعل (يُرسل برابط PDF سحابي)';
+    badgeEl.className = window.CENTER_SETTINGS.waGatewayEnabled
+      ? 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300'
+      : 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200';
+  }
 
   if (!window.IS_DEMO_MODE) {
     const cName = window.CENTER_SETTINGS.centerName;
@@ -2044,6 +2059,18 @@ function removeTeacherFromSettingSubject(subj, idx) {
   nextMap[subj] = (nextMap[subj] || []).filter((_, i) => i !== idx);
   persistSettingsPayload({ teachersMap: nextMap }, `تمت إزالة "${tName}" من قائمة ${subj}`);
 }
+
+function saveWaGatewaySettings() {
+  const provider = document.getElementById('settingWaProvider')?.value || 'none';
+  const instanceId = (document.getElementById('settingWaInstanceId')?.value || '').trim();
+  const token = (document.getElementById('settingWaToken')?.value || '').trim();
+  if (provider !== 'none' && (!instanceId || (!token && !window.CENTER_SETTINGS.waGatewayEnabled))) {
+    alert('يرجى إدخال Instance ID و Token الخاصين ببوابة الواتساب.');
+    return;
+  }
+  persistSettingsPayload({ waGateway: { provider, instanceId, token } }, provider === 'none' ? 'تم إيقاف بوابة الواتساب التلقائية' : `تم ربط بوابة إرسال ملفات PDF (${provider})`);
+}
+window.saveWaGatewaySettings = saveWaGatewaySettings;
 
 window.saveCenterBrandingSettings = saveCenterBrandingSettings;
 window.addTeacherToSettingSubject = addTeacherToSettingSubject;
@@ -6506,51 +6533,99 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, monthScope) {
   const isStudentTarget = recipientType === 'student';
   const targetTitle = isStudentTarget ? 'للطالب نفسه' : 'لولي الأمر';
-  const caption = buildPdfCaption(student, recipientType);
   const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+  const useGateway = Boolean(!window.IS_DEMO_MODE && window.CENTER_SETTINGS && window.CENTER_SETTINGS.waGatewayEnabled && cleanPhone);
 
-  // Desktop path: open the WhatsApp tab synchronously (inside the click) so popup blockers allow it
-  let canNativeShare = false;
-  try {
-    canNativeShare = Boolean(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }));
-  } catch (e) {}
-  const preWin = canNativeShare ? null : window.open('', '_blank');
-  showToast('⏳ جاري إنشاء ملف PDF للتقرير...');
+  // Open target chat window synchronously inside click when using direct WhatsApp link (never downloads to staff device)
+  const preWin = useGateway ? null : window.open('', '_blank');
+  showToast('⏳ جاري تجهيز ورفع تقرير PDF سحابياً بدون تنزيله على جهازك...');
 
   let pdf = null;
+  let hostedUrl = '';
   try {
     pdf = await generateStudentReportPdfBlob(student, monthScope);
-  } catch (err) {
-    console.warn('[PDF] generation failed, falling back to text report:', err);
-    const msg = buildWhatsAppReportMessage(student, recipientType);
-    const fbUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    if (preWin) preWin.location.href = fbUrl; else window.open(fbUrl, '_blank');
-    showToast('⚠️ تعذر إنشاء PDF — تم إرسال التقرير كنص عبر واتساب.');
-    return;
-  }
-
-  logActivity(`إرسال تقرير PDF (${targetTitle})`, `تم إنشاء وإرسال التقرير الشامل PDF ${targetTitle} (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
-
-  const file = new File([pdf.blob], pdf.filename, { type: 'application/pdf' });
-  // Mobile: native share sheet with the PDF attached -> pick WhatsApp
-  try {
-    if (canNativeShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: pdf.filename, text: caption });
-      showToast(`✅ تم تجهيز ملف PDF ${targetTitle} — اختر واتساب والمحادثة المطلوبة.`);
-      return;
+    const pdfBase64 = await blobToBase64(pdf.blob);
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+    const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: student.code,
+        filename: pdf.filename,
+        pdfBase64,
+        isDemo: Boolean(window.IS_DEMO_MODE)
+      })
+    });
+    const upJson = await upRes.json().catch(() => ({}));
+    if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
+      hostedUrl = upJson.url;
     }
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
+  } catch (err) {
+    console.warn('[PDF Upload] failed, falling back to text summary:', err);
   }
 
-  // Desktop fallback: download the PDF + open the exact chat with the caption
-  triggerBlobDownload(pdf.blob, pdf.filename);
-  const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(caption)}` : `https://wa.me/?text=${encodeURIComponent(caption)}`;
-  if (preWin) preWin.location.href = url; else window.open(url, '_blank');
-  showToast(`📄 تم تحميل ملف PDF — أرفقه في محادثة واتساب ${targetTitle} التي فُتحت الآن (📎).`);
+  const caption = buildPdfCaption(student, recipientType);
+
+  // Path 1: Automated WhatsApp Gateway configured -> push real PDF document attachment silently into chat
+  if (useGateway && hostedUrl) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+      const gwRes = await fetch(`${baseUrl}/api/whatsapp/send-pdf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: cleanPhone,
+          pdfUrl: hostedUrl,
+          filename: pdf ? pdf.filename : `تقرير_${student.code}.pdf`,
+          caption
+        })
+      });
+      const gwJson = await gwRes.json().catch(() => ({}));
+      if (gwRes.ok && gwJson.status === 'success') {
+        logActivity(`إرسال PDF تلقائي (${targetTitle})`, `تم إرسال ملف PDF مباشرة عبر البوابة لرقم (${rawPhone})`, student.code, student.name);
+        showToast(`✅ تم إرسال ملف PDF بنجاح داخل واتساب ${targetTitle} مباشرة!`);
+        return;
+      }
+    } catch (gwErr) {
+      console.warn('[WhatsApp Gateway] fallback to direct chat link:', gwErr);
+    }
+  }
+
+  // Path 2: Standard WhatsApp (Zero download on user device — sends hosted PDF link directly to student/parent WhatsApp)
+  let waMessage = '';
+  if (hostedUrl) {
+    waMessage = `${caption}\n\n📄 *اضغط هنا لفتح وتحميل التقرير الكامل PDF:*\n${hostedUrl}`;
+  } else {
+    waMessage = buildWhatsAppReportMessage(student, recipientType, { monthScope });
+  }
+
+  logActivity(`إرسال تقرير PDF (${targetTitle})`, `فتح محادثة واتساب ${targetTitle} مع رابط PDF سحابي (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
+
+  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}` : `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
+  if (preWin) {
+    preWin.location.href = waUrl;
+  } else {
+    window.open(waUrl, '_blank');
+  }
+  showToast(hostedUrl
+    ? `✅ تم رفع التقرير PDF وفتح واتساب ${targetTitle} بالرابط المباشر (بدون تنزيل على جهازك)!`
+    : `✅ تم فتح واتساب ${targetTitle} بالتقرير التفصيلي!`);
 }
 window.deliverReportPdfViaWhatsApp = deliverReportPdfViaWhatsApp;
 

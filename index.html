@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.4') {
+            if (k !== 'araij-manager-v7.5') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -2018,6 +2018,40 @@
             </div>
             <div id="settingTeachersChipsContainer" class="flex flex-wrap gap-2 pt-2"></div>
           </div>
+
+          <!-- Optional Automated WhatsApp PDF Attachment Gateway -->
+          <div class="pt-4 border-t border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-xs font-extrabold text-slate-900">📲 بوابة إرسال ملفات PDF تلقائياً على واتساب (اختياري)</h4>
+                <p class="text-[11px] text-slate-500">افتراضياً يتم إرسال رابط PDF مباشر سحابياً لواتساب الطالب أو ولي الأمر بدون تنزيل. لإرسال الملف كمرفق تلقائي داخل الشات اربط UltraMsg أو Green-API:</p>
+              </div>
+              <span id="settingWaStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">غير مفعل</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">المزود:</label>
+                <select id="settingWaProvider" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900">
+                  <option value="none">إيقاف (رابط PDF مباشر سحابي)</option>
+                  <option value="ultramsg">UltraMsg API</option>
+                  <option value="greenapi">Green-API</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Instance ID:</label>
+                <input id="settingWaInstanceId" type="text" placeholder="مثال: instance12345" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-900" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">API Token:</label>
+                <input id="settingWaToken" type="password" placeholder="أدخل التوكن لحفظه بأمان" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-900" />
+              </div>
+              <div>
+                <button type="button" onclick="saveWaGatewaySettings()" class="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition">
+                  حفظ ربط البوابة
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         
         <div class="glass-panel p-6 rounded-3xl space-y-6">
@@ -3184,7 +3218,7 @@
           <i data-lucide="info" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
           <div class="space-y-1 text-slate-700 leading-relaxed">
             <p class="font-extrabold text-emerald-800">كيف يعمل الإرسال السريع؟</p>
-            <p>يُنشئ النظام ملف <strong>PDF</strong> مفصلاً بكل مواد الطالب وحصصه ودرجاته وترتيبه. على الموبايل تظهر قائمة المشاركة لاختيار واتساب والملف مرفق، وعلى الكمبيوتر يُحمّل الملف وتُفتح المحادثة لإرفاقه (📎). اضغط <strong class="text-emerald-700">«إرسال التالي»</strong> للمتابعة.</p>
+            <p>يُنشئ النظام ملف <strong>PDF</strong> ويرفعه سحابياً فوراً بدون تنزيل على جهازك، ثم يفتح واتساب الطالب أو ولي الأمر برابط PDF مباشر (أو يرسله كمرفق تلقائي عند تفعيل بوابة واتساب). اضغط <strong class="text-emerald-700">«إرسال التالي»</strong> للمتابعة.</p>
           </div>
         </div>
 
@@ -3499,8 +3533,8 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261129_v74"></script>
-  <script src="app.js?v=20261129_v74"></script>
+  <script src="data.js?v=20261129_v75"></script>
+  <script src="app.js?v=20261129_v75"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
