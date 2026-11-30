@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.6.2') {
+            if (k !== 'araij-manager-v7.7') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -2354,7 +2354,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: DETAILED STUDENT ACADEMIC PROFILE -->
   <!-- ============================================================ -->
-  <div id="studentDetailModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+  <div id="studentDetailModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="relative w-full max-w-3xl bg-slate-900 rounded-3xl border border-slate-700 shadow-2xl overflow-hidden my-6 max-h-[90vh] flex flex-col">
       
       <div class="px-6 py-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
@@ -2586,7 +2586,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: SESSION ATTENDANCE & GRADE RECORDER -->
   <!-- ============================================================ -->
-  <div id="sessionGradeModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="sessionGradeModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="relative w-full max-w-sm bg-slate-900 rounded-3xl border border-slate-700 p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div>
@@ -2627,7 +2627,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: OPEN NEW CENTER MONTH (شهور الحضور) -->
   <!-- ============================================================ -->
-  <div id="newMonthModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="newMonthModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="relative w-full max-w-sm bg-slate-900 rounded-3xl border border-slate-700 p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
@@ -2653,7 +2653,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: ADD USER MODAL (ADMIN ONLY) -->
   <!-- ============================================================ -->
-  <div id="addUserModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="addUserModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="relative w-full max-w-md bg-slate-900 rounded-3xl border border-slate-700 p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -2697,7 +2697,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: GOOGLE SHEETS LIVE SYNC SETTINGS -->
   <!-- ============================================================ -->
-  <div id="sheetsSyncModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+  <div id="sheetsSyncModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="relative w-full max-w-lg bg-slate-900 rounded-3xl border border-slate-700 p-5 sm:p-6 space-y-4 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <h3 class="text-base font-bold text-white flex items-center gap-2">
@@ -2981,7 +2981,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: AI SMART CAMERA SCANNER FOR ATTENDANCE SHEETS -->
   <!-- ============================================================ -->
-  <div id="cameraScanModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+  <div id="cameraScanModal" class="fixed inset-0 z-[95] bg-black/85 backdrop-blur-md hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="relative w-full max-w-4xl bg-slate-900 rounded-3xl border border-slate-700 shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col">
       
       <!-- Header -->
@@ -3173,77 +3173,77 @@
   <!-- ============================================================ -->
   <!-- MODAL: BULK WHATSAPP DISPATCH -->
   <!-- ============================================================ -->
-  <div id="bulkWhatsAppModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative w-full max-w-2xl bg-slate-900 rounded-3xl border border-emerald-500/30 shadow-2xl overflow-hidden my-6 max-h-[90vh] flex flex-col">
+  <div id="bulkWhatsAppModal" class="fixed inset-0 z-[95] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative w-full max-w-2xl bg-white rounded-2xl sm:rounded-3xl border border-emerald-200 shadow-2xl overflow-hidden my-auto max-h-[94dvh] flex flex-col text-slate-900">
       
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-gradient-to-l from-emerald-50 via-white to-teal-50 border-b border-slate-200 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
-            <i data-lucide="send" class="w-5 h-5"></i>
+      <div class="px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-l from-emerald-50 via-white to-teal-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 shrink-0">
+            <i data-lucide="send" class="w-4 h-4 sm:w-5 sm:h-5"></i>
           </div>
-          <div>
-            <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
-              <span>إرسال التقارير التفصيلية الجماعية عبر واتساب</span>
-              <span id="bulkModalCountBadge" class="bg-emerald-600 text-white text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0</span>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2 flex-wrap">
+              <span class="truncate">إرسال التقارير الجماعية عبر واتساب</span>
+              <span id="bulkModalCountBadge" class="bg-emerald-600 text-white text-[11px] px-2 py-0.5 rounded-full font-mono font-bold">0</span>
             </h3>
-            <p class="text-xs text-emerald-700 font-bold">اختر الإرسال لأولياء الأمور أو للطلاب أنفسهم بكشف كامل للمواد والدرجات</p>
+            <p class="text-[11px] sm:text-xs text-emerald-700 font-bold truncate">إرسال فوري للطلاب أو أولياء الأمور برابط PDF مباشر</p>
           </div>
         </div>
-        <button onclick="closeBulkWhatsAppModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors">
+        <button type="button" onclick="closeBulkWhatsAppModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors shrink-0 cursor-pointer">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Modal Body -->
-      <div class="p-6 overflow-y-auto space-y-4 flex-1 text-xs">
+      <div class="p-3.5 sm:p-5 overflow-y-auto space-y-3 flex-1 text-xs bg-slate-50/50">
 
         <!-- Recipient & Month Selector Bar -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
           <div>
             <label class="block text-[11px] font-extrabold text-slate-700 mb-1">🎯 إرسال التقرير إلى:</label>
-            <select id="bulkWaRecipientSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900">
+            <select id="bulkWaRecipientSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900">
               <option value="parent">👨‍👩‍👦 أولياء الأمور (أرقام أولياء الأمور)</option>
               <option value="student">🎓 الطلاب أنفسهم (أرقام الطلاب الشخصية)</option>
             </select>
           </div>
           <div>
             <label class="block text-[11px] font-extrabold text-slate-700 mb-1">📅 الشهر / النطاق المرسل:</label>
-            <select id="bulkWaMonthSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900"></select>
+            <select id="bulkWaMonthSelect" onchange="renderBulkWhatsAppQueue()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900"></select>
           </div>
         </div>
 
         <!-- Tips & Guidance Card -->
-        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-          <i data-lucide="info" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
-          <div class="space-y-1 text-slate-700 leading-relaxed">
-            <p class="font-extrabold text-emerald-800">كيف يعمل الإرسال السريع؟</p>
-            <p>يُنشئ النظام ملف <strong>PDF</strong> ويرفعه سحابياً فوراً بدون تنزيل على جهازك، ثم يفتح واتساب الطالب أو ولي الأمر برابط PDF مباشر (أو يرسله كمرفق تلقائي عند تفعيل بوابة واتساب). اضغط <strong class="text-emerald-700">«إرسال التالي»</strong> للمتابعة.</p>
+        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5">
+          <i data-lucide="info" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+          <div class="space-y-0.5 text-slate-700 leading-relaxed text-[11px]">
+            <p class="font-extrabold text-emerald-800">كيف يعمل الإرسال الجماعي؟</p>
+            <p>يُجهز النظام ملف <strong>PDF</strong> ويرفعه سحابياً بدون تنزيل على جهازك ثم يفتح واتساب الطالب أو ولي الأمر مباشرة. اضغط <strong class="text-emerald-700">«إرسال التالي»</strong> أو أي زر بجانب الطالب.</p>
           </div>
         </div>
 
         <!-- Progress Bar & Active Counter -->
-        <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2.5">
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
           <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-400">حالة الإرسال:</span>
-            <span id="bulkSendProgressText" class="font-bold text-emerald-400 font-mono">0 / 0 تم إرساله</span>
+            <span class="text-slate-600 font-bold">حالة الإرسال:</span>
+            <span id="bulkSendProgressText" class="font-extrabold text-emerald-700 font-mono">0 / 0 تم إرساله</span>
           </div>
-          <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-            <div id="bulkSendProgressBar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full transition-all duration-300" style="width: 0%;"></div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div id="bulkSendProgressBar" class="bg-gradient-to-r from-emerald-500 to-teal-500 h-2.5 rounded-full transition-all duration-300" style="width: 0%;"></div>
           </div>
         </div>
 
         <!-- Selected Students Queue List -->
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <h4 class="font-bold text-slate-200 flex items-center gap-1.5">
-              <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+            <h4 class="font-extrabold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="users" class="w-4 h-4 text-emerald-600"></i>
               <span>قائمة الطلاب الجاهزين للإرسال:</span>
             </h4>
-            <span class="text-[11px] text-slate-400">انقر على أي طالب للمعاينة أو الإرسال الفردي</span>
+            <span class="text-[10.5px] text-slate-500 font-semibold">اضغط زر الإرسال بجانب أي طالب</span>
           </div>
 
-          <div class="max-h-64 overflow-y-auto rounded-2xl border border-slate-800 divide-y divide-slate-800 bg-slate-950" id="bulkQueueContainer">
+          <div class="max-h-56 sm:max-h-64 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-200 bg-white shadow-sm" id="bulkQueueContainer">
             <!-- Dynamically populated rows -->
           </div>
         </div>
@@ -3251,19 +3251,19 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <button onclick="closeBulkWhatsAppModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition-colors">
+      <div class="px-3.5 sm:px-6 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <button type="button" onclick="closeBulkWhatsAppModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-300 transition-colors cursor-pointer">
           إغلاق
         </button>
         
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="copyAllSelectedReportsText()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-2 border border-slate-700 active:scale-95 transition-all">
-            <i data-lucide="copy" class="w-4 h-4 text-sky-400"></i>
-            <span id="btnCopyAllText">نسخ كل التقارير دفعة واحدة</span>
+        <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
+          <button type="button" onclick="copyAllSelectedReportsText()" class="px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold flex items-center gap-1.5 border border-sky-200 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-sky-600"></i>
+            <span id="btnCopyAllText">نسخ الكل</span>
           </button>
 
-          <button type="button" onclick="sendNextBulkWhatsApp()" id="btnSendNextBulk" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/30 active:scale-95 transition-all">
-            <i data-lucide="send" class="w-4 h-4"></i>
+          <button type="button" onclick="sendNextBulkWhatsApp()" id="btnSendNextBulk" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
             <span id="btnSendNextBulkText">بدء إرسال التقارير (التالي)</span>
           </button>
         </div>
@@ -3273,42 +3273,42 @@
   </div>
 
   <!-- COLLECTIVE REPORT MODAL (PDF / PRINT / WHATSAPP) -->
-  <div id="collectiveReportModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-    <div class="relative w-full max-w-5xl bg-slate-900 rounded-3xl border border-blue-500/30 shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col">
+  <div id="collectiveReportModal" class="fixed inset-0 z-[95] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative w-full max-w-5xl bg-white rounded-2xl sm:rounded-3xl border border-blue-200 shadow-2xl overflow-hidden my-auto max-h-[94dvh] flex flex-col text-slate-900">
       
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-gradient-to-l from-sky-50 via-white to-indigo-50 border-b border-slate-200 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200">
-            <i data-lucide="printer" class="w-5 h-5"></i>
+      <div class="px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-l from-sky-50 via-white to-indigo-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200 shrink-0">
+            <i data-lucide="printer" class="w-4 h-4 sm:w-5 sm:h-5"></i>
           </div>
-          <div>
-            <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
-              <span>تقرير وكشف جماعي للطلاب</span>
-              <span id="collRepActiveCountBadge" class="bg-blue-600 text-white text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0 طالب</span>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2 flex-wrap">
+              <span class="truncate">تقرير وكشف جماعي للطلاب</span>
+              <span id="collRepActiveCountBadge" class="bg-blue-600 text-white text-[11px] px-2 py-0.5 rounded-full font-mono font-bold">0 طالب</span>
             </h3>
-            <p class="text-xs text-blue-700 font-bold">توليد كشوفات جماعية للطباعة الفورية أو التنزيل كملف PDF عالي الجودة أو الإرسال عبر واتساب</p>
+            <p class="text-[11px] sm:text-xs text-blue-700 font-bold truncate">كشوفات جماعية للطباعة أو PDF أو المشاركة عبر واتساب</p>
           </div>
         </div>
-        <button onclick="closeCollectiveReportModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
+        <button type="button" onclick="closeCollectiveReportModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer shrink-0">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Modal Body (Controls + Live Preview) -->
-      <div class="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+      <div class="p-3 sm:p-5 overflow-y-auto space-y-3 flex-1 text-xs bg-slate-50/50">
 
         <!-- Controls Toolbar -->
-        <div class="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 space-y-3.5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             
             <!-- Scope Selection -->
             <div>
-              <label class="block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5">
-                <i data-lucide="users" class="w-3.5 h-3.5 text-blue-400"></i>
+              <label class="block text-slate-700 font-extrabold mb-1 flex items-center gap-1.5 text-[11px]">
+                <i data-lucide="users" class="w-3.5 h-3.5 text-blue-600"></i>
                 <span>نطاق التقرير والطلاب:</span>
               </label>
-              <select id="collRepScopeSelect" onchange="onCollectiveReportScopeChanged()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-medium focus:ring-1 focus:ring-blue-500">
+              <select id="collRepScopeSelect" onchange="onCollectiveReportScopeChanged()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-bold focus:ring-1 focus:ring-blue-500">
                 <option value="selected">الطلاب المحددين حالياً (<span id="collRepOptSelectedCount">0</span>)</option>
                 <option value="filtered">كافة الطلاب المعروضين بالفلتر (<span id="collRepOptFilteredCount">0</span>)</option>
                 <option value="custom_count">تحديد عدد معين (أول N طالب)...</option>
@@ -3317,42 +3317,34 @@
 
             <!-- Custom Count Input (Hidden by default unless selected) -->
             <div id="collRepCustomCountWrapper" class="hidden">
-              <label class="block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5">
-                <i data-lucide="hash" class="w-3.5 h-3.5 text-amber-400"></i>
+              <label class="block text-slate-700 font-extrabold mb-1 flex items-center gap-1.5 text-[11px]">
+                <i data-lucide="hash" class="w-3.5 h-3.5 text-amber-600"></i>
                 <span>أدخل عدد الطلاب المطلوب:</span>
               </label>
-              <input type="number" id="collRepCustomCountInput" min="1" max="1000" value="30" onchange="renderCollectiveReportPreview()" oninput="renderCollectiveReportPreview()" class="w-full bg-slate-900 border border-amber-500/50 rounded-xl px-3 py-2 text-white font-bold font-mono focus:ring-1 focus:ring-amber-500" placeholder="مثال: 30 أو 50">
+              <input type="number" id="collRepCustomCountInput" min="1" max="1000" value="30" onchange="renderCollectiveReportPreview()" oninput="renderCollectiveReportPreview()" class="w-full bg-slate-50 border border-amber-400 rounded-xl px-3 py-2 text-slate-900 font-bold font-mono focus:ring-1 focus:ring-amber-500" placeholder="مثال: 30 أو 50">
             </div>
 
             <!-- Report Type -->
             <div>
-              <label class="block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5">
-                <i data-lucide="file-check" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <label class="block text-slate-700 font-extrabold mb-1 flex items-center gap-1.5 text-[11px]">
+                <i data-lucide="file-check" class="w-3.5 h-3.5 text-emerald-600"></i>
                 <span>نوع وشكل الكشف:</span>
               </label>
-              <select id="collRepTypeSelect" onchange="renderCollectiveReportPreview()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-medium focus:ring-1 focus:ring-blue-500">
-                <option value="detailed_cards" selected>كروت تقارير تفصيلية شاملة (صفحة مستقلة لكل طالب في ملف PDF واحد) ⭐</option>
-                <option value="attendance_matrix">كشف رصد حضور وغياب ودرجات الحصص (جدول مجمع لكافة الطلاب)</option>
-                <option value="general_roster">كشف السجل العام للبيانات والهواتف والمواد (جدول مجمع لكافة الطلاب)</option>
+              <select id="collRepTypeSelect" onchange="renderCollectiveReportPreview()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-bold focus:ring-1 focus:ring-blue-500">
+                <option value="detailed_cards" selected>كروت تقارير تفصيلية شاملة (صفحة لكل طالب) ⭐</option>
+                <option value="attendance_matrix">كشف رصد حضور وغياب ودرجات الحصص (جدول مجمع)</option>
+                <option value="general_roster">كشف السجل العام للبيانات والهواتف والمواد (جدول مجمع)</option>
               </select>
             </div>
 
-            <!-- Month Select (For Attendance Matrix) -->
+            <!-- Month Select -->
             <div id="collRepMonthWrapper">
-              <label class="block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5">
-                <i data-lucide="calendar" class="w-3.5 h-3.5 text-purple-400"></i>
+              <label class="block text-slate-700 font-extrabold mb-1 flex items-center gap-1.5 text-[11px]">
+                <i data-lucide="calendar" class="w-3.5 h-3.5 text-purple-600"></i>
                 <span>شهر التقرير:</span>
               </label>
-              <select id="collRepMonthSelect" onchange="renderCollectiveReportPreview()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-medium focus:ring-1 focus:ring-blue-500">
-                <option value="شهر 1">شهر 1 (أكتوبر)</option>
-                <option value="شهر 2">شهر 2 (نوفمبر)</option>
-                <option value="شهر 3">شهر 3 (ديسمبر)</option>
-                <option value="شهر 4">شهر 4 (يناير)</option>
-                <option value="شهر 5">شهر 5 (فبراير)</option>
-                <option value="شهر 6">شهر 6 (مارس)</option>
-                <option value="شهر 7">شهر 7 (إبريل)</option>
-                <option value="شهر 8">شهر 8 (مايو)</option>
-                <option value="شهر 9 (سبتمبر)">شهر 9 (سبتمبر)</option>
+              <select id="collRepMonthSelect" onchange="renderCollectiveReportPreview()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-bold focus:ring-1 focus:ring-blue-500">
+                <option value="شهر 11 (نوفمبر)">شهر 11 (نوفمبر)</option>
               </select>
             </div>
 
@@ -3360,17 +3352,17 @@
         </div>
 
         <!-- Preview Wrapper -->
-        <div class="border border-slate-700 rounded-2xl overflow-hidden bg-slate-950 p-3 sm:p-5">
-          <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800 text-xs">
-            <span class="text-slate-400 font-bold flex items-center gap-1.5">
-              <i data-lucide="eye" class="w-4 h-4 text-sky-400"></i>
+        <div class="border border-slate-200 rounded-2xl overflow-hidden bg-slate-100 p-2 sm:p-4 shadow-inner">
+          <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 text-[11px] flex-wrap gap-1">
+            <span class="text-slate-700 font-extrabold flex items-center gap-1.5">
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-600"></i>
               <span>معاينة حية لشكل الكشف المطبوع:</span>
             </span>
-            <span class="text-[11px] text-slate-400">متوافق مع مقاس ورق A4 الطباعي وPDF</span>
+            <span class="text-[10.5px] text-slate-500 font-semibold">متوافق مع ورق A4 الطباعي وPDF</span>
           </div>
 
           <!-- Printable / Render Area -->
-          <div id="collectiveReportPrintableArea" class="bg-white rounded-xl shadow-lg p-4 sm:p-6 text-slate-900 overflow-x-auto min-h-[300px]">
+          <div id="collectiveReportPrintableArea" class="bg-white rounded-xl shadow-sm p-2.5 sm:p-5 text-slate-900 overflow-x-auto min-h-[240px]">
             <!-- Rendered by JavaScript -->
           </div>
         </div>
@@ -3378,28 +3370,28 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <button onclick="closeCollectiveReportModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition-colors cursor-pointer">
-          إلغاء
+      <div class="px-3.5 sm:px-6 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+        <button type="button" onclick="closeCollectiveReportModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-300 transition-colors cursor-pointer">
+          إغلاق
         </button>
         
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
           <!-- WhatsApp Sharing -->
-          <button type="button" onclick="shareCollectiveReportWhatsApp()" class="px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 hover:text-white font-bold flex items-center gap-2 border border-emerald-500/40 active:scale-95 transition-all cursor-pointer">
-            <i data-lucide="share-2" class="w-4 h-4 text-emerald-400"></i>
-            <span>مشاركة ملخص واتساب</span>
+          <button type="button" id="btnShareCollectiveWa" onclick="shareCollectiveReportWhatsApp()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>إرسال واتساب PDF</span>
           </button>
 
           <!-- Direct Print -->
-          <button type="button" onclick="printCollectiveReport()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold flex items-center gap-2 border border-slate-700 active:scale-95 transition-all cursor-pointer">
-            <i data-lucide="printer" class="w-4 h-4 text-sky-400"></i>
-            <span>طباعة فورية</span>
+          <button type="button" onclick="printCollectiveReport()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center gap-1.5 border border-slate-300 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="printer" class="w-3.5 h-3.5 text-sky-600"></i>
+            <span>طباعة</span>
           </button>
 
           <!-- PDF Download -->
-          <button type="button" onclick="downloadCollectiveReportPdf()" id="btnDownloadCollectivePdf" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold flex items-center gap-2 shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer">
-            <i data-lucide="download" class="w-4 h-4"></i>
-            <span>تحميل كـ PDF</span>
+          <button type="button" onclick="downloadCollectiveReportPdf()" id="btnDownloadCollectivePdf" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold flex items-center gap-1.5 shadow-md shadow-blue-600/25 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>تحميل PDF</span>
           </button>
         </div>
       </div>
@@ -3533,15 +3525,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261130_v762"></script>
-  <script src="app.js?v=20261130_v762"></script>
+  <script src="data.js?v=20261130_v77"></script>
+  <script src="app.js?v=20261130_v77"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Auto-Update
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261130_v762')
+        navigator.serviceWorker.register('./sw.js?v=20261130_v77')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

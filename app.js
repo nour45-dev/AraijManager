@@ -7021,24 +7021,44 @@ function renderBulkWhatsAppQueue() {
   }).join('');
 }
 
-function sendBulkStudentWhatsApp(code, explicitIndex = null) {
+async function sendBulkStudentWhatsApp(code, explicitIndex = null) {
   const student = allStudents.find(s => String(s.code) === String(code));
   if (!student) return;
 
   const recipientMode = document.getElementById('bulkWaRecipientSelect')?.value || 'parent';
   const monthScope = document.getElementById('bulkWaMonthSelect')?.value || currentActiveMonth;
   const isStudentMode = recipientMode === 'student';
-  const rawPhone = isStudentMode ? (student.phone || '') : (student.parentPhone || student.phone || '');
-  const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+  let rawPhone = isStudentMode ? (student.phone || '') : (student.parentPhone || student.phone || '');
+
+  if (!rawPhone || rawPhone.replace(/\D/g, '').length < 8) {
+    const label = isStudentMode ? 'رقم واتساب الطالب الشخصي' : 'رقم واتساب ولي الأمر';
+    const entered = prompt(`لا يوجد ${label} مسجل للطالب (${student.name}).\nاكتب الرقم الآن للإرسال إليه مباشرة وحفظه (أو اتركه فارغاً لاختيار المحادثة من واتساب):`, '');
+    if (entered === null) return;
+    if (entered.trim()) {
+      rawPhone = convertArabicDigitsToEnglish(entered.trim());
+      if (isStudentMode) student.phone = rawPhone;
+      else student.parentPhone = rawPhone;
+      rebuildStudentSummaries(student);
+      saveStudentOverride(student, true);
+      if (!window.IS_DEMO_MODE) sendToRailwayServer('update_student', { student });
+    }
+  }
 
   if (explicitIndex !== null && explicitIndex >= bulkQueueCurrentIndex) {
     bulkQueueCurrentIndex = explicitIndex + 1;
   }
 
-  deliverReportPdfViaWhatsApp(student, recipientMode, rawPhone, monthScope);
-  renderBulkWhatsAppQueue();
-  initIcons();
+  const btnNext = document.getElementById('btnSendNextBulk');
+  if (btnNext) btnNext.disabled = true;
+  try {
+    renderBulkWhatsAppQueue();
+    initIcons();
+    await deliverReportPdfViaWhatsApp(student, recipientMode, rawPhone, monthScope);
+  } finally {
+    if (btnNext) btnNext.disabled = false;
+  }
 }
+window.sendBulkStudentWhatsApp = sendBulkStudentWhatsApp;
 
 function sendNextBulkWhatsApp() {
   const selectedList = getSelectedStudentsList();
@@ -7060,6 +7080,7 @@ function sendNextBulkWhatsApp() {
   const nextSt = selectedList[bulkQueueCurrentIndex];
   sendBulkStudentWhatsApp(nextSt.code, bulkQueueCurrentIndex);
 }
+window.sendNextBulkWhatsApp = sendNextBulkWhatsApp;
 
 function copyAllSelectedReportsText() {
   const selectedList = getSelectedStudentsList();
@@ -7111,6 +7132,12 @@ function openCollectiveReportModal() {
     } else {
       scopeSelect.value = 'filtered';
     }
+  }
+
+  const mSel = document.getElementById('collRepMonthSelect');
+  if (mSel && Array.isArray(CENTER_MONTHS) && CENTER_MONTHS.length > 0) {
+    mSel.innerHTML = CENTER_MONTHS.map(m => `<option value="${m}">${m}</option>`).join('');
+    mSel.value = currentActiveMonth || CENTER_MONTHS[0];
   }
 
   onCollectiveReportScopeChanged();
@@ -7675,7 +7702,91 @@ function renderCollectiveReportPreview() {
   }
 }
 
-function downloadCollectiveReportPdf() {
+async function renderContainerToPdfBlob(sourceEl, filename, orientation = 'portrait') {
+  if (typeof html2pdf === 'undefined') throw new Error('html2pdf unavailable');
+  const pxWidth = orientation === 'landscape' ? 1060 : 748;
+  const clone = sourceEl.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.style.cssText = `background:#ffffff;color:#0f172a;margin:0;padding:14px;width:${pxWidth}px;max-width:${pxWidth}px;box-sizing:border-box;direction:rtl;font-family:Cairo,Tajawal,sans-serif;`;
+
+  Array.from(clone.querySelectorAll('img')).forEach(img => {
+    const rawSrc = img.getAttribute('src');
+    if (rawSrc && !rawSrc.startsWith('http') && !rawSrc.startsWith('data:')) {
+      img.src = new URL(rawSrc, window.location.href).href;
+    }
+  });
+
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+
+  const opt = {
+    margin: orientation === 'portrait' ? [6, 6, 6, 6] : [6, 6, 8, 6],
+    filename,
+    image: { type: 'jpeg', quality: 0.94 },
+    html2canvas: {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+      x: 0,
+      y: 0,
+      scrollX: 0,
+      scrollY: 0,
+      width: pxWidth,
+      windowWidth: pxWidth
+    },
+    jsPDF: { unit: 'mm', format: 'a4', orientation },
+    pagebreak: { mode: ['css', 'legacy'], after: '.html2pdf__page-break', avoid: 'tr' }
+  };
+
+  const worker = html2pdf().set(opt).from(clone).toContainer();
+  await worker.then(async function () {
+    const ov = this.prop.overlay;
+    const ct = this.prop.container;
+    if (ov) {
+      ov.style.cssText = `position:absolute;top:0;left:0;right:auto;bottom:auto;width:${pxWidth}px;height:auto;overflow:visible;opacity:1;z-index:-9999;pointer-events:none;background:#ffffff;direction:ltr;margin:0;padding:0;`;
+    }
+    if (ct) {
+      ct.style.cssText = `position:relative;top:0;left:0;margin:0;padding:0;width:${pxWidth}px;max-width:${pxWidth}px;background:#ffffff;direction:rtl;box-sizing:border-box;`;
+    }
+    await new Promise(r => setTimeout(r, 40));
+    const renderHeight = Math.max(500, Math.ceil((ct && ct.scrollHeight) || 900) + 16);
+    const overlayRef = ov;
+    this.opt.html2canvas = Object.assign({}, this.opt.html2canvas, {
+      x: 0,
+      y: 0,
+      scrollX: 0,
+      scrollY: 0,
+      width: pxWidth,
+      height: renderHeight,
+      windowWidth: pxWidth,
+      windowHeight: renderHeight + 80,
+      ignoreElements: (el) => {
+        if (!el || !overlayRef) return false;
+        const tag = el.tagName;
+        if (tag === 'HTML' || tag === 'HEAD' || tag === 'BODY' || tag === 'STYLE' || tag === 'LINK') return false;
+        if (el === overlayRef || overlayRef.contains(el)) return false;
+        return true;
+      },
+      onclone: (clonedDoc) => {
+        const fixStyle = clonedDoc.createElement('style');
+        fixStyle.textContent = '* { letter-spacing: 0 !important; word-spacing: normal !important; }';
+        clonedDoc.head.appendChild(fixStyle);
+        clonedDoc.documentElement.setAttribute('dir', 'ltr');
+        clonedDoc.documentElement.style.cssText = `margin:0!important;padding:0!important;width:${pxWidth}px!important;background:#ffffff!important;overflow:visible!important;`;
+        clonedDoc.body.style.cssText = `margin:0!important;padding:0!important;width:${pxWidth}px!important;background:#ffffff!important;overflow:visible!important;position:static!important;`;
+        const cOv = clonedDoc.querySelector('.html2pdf__overlay');
+        if (cOv) cOv.style.cssText = `position:static!important;top:0!important;left:0!important;width:${pxWidth}px!important;margin:0!important;padding:0!important;opacity:1!important;overflow:visible!important;background:#ffffff!important;direction:ltr!important;`;
+        const cCt = clonedDoc.querySelector('.html2pdf__container');
+        if (cCt) cCt.style.cssText = `position:static!important;width:${pxWidth}px!important;max-width:${pxWidth}px!important;margin:0!important;padding:0!important;background:#ffffff!important;direction:rtl!important;box-sizing:border-box!important;`;
+      }
+    });
+  });
+
+  return worker.toCanvas().toPdf().outputPdf('blob');
+}
+
+async function downloadCollectiveReportPdf() {
   const container = document.getElementById('collectiveReportPrintableArea');
   if (!container || !container.innerHTML.trim()) {
     showToast('لا يوجد تقرير معروض للتحميل!', 'error');
@@ -7696,37 +7807,17 @@ function downloadCollectiveReportPdf() {
   const filePrefix = (reportType === 'detailed_cards') ? 'كروت_تقارير_الطلاب' : 'كشف_طلاب';
   const fileName = `${filePrefix}_سنتر_الأرائج_${studentsList.length}_طالب_${dateStr}.pdf`;
 
-  if (typeof html2pdf !== 'undefined') {
-    const opt = {
-      margin: orientation === 'portrait' ? [6, 6, 6, 6] : [6, 6, 8, 6],
-      filename: fileName,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, letterRendering: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: orientation },
-      pagebreak: { mode: ['css', 'legacy'], after: '.html2pdf__page-break' }
-    };
-
-    html2pdf().set(opt).from(container).save().then(() => {
-      showToast(`✅ تم تنزيل ملف الـ PDF بنجاح لـ (${studentsList.length} طالب)!`);
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="download" class="w-4 h-4"></i><span>تحميل كـ PDF</span>`;
-        initIcons();
-      }
-    }).catch(err => {
-      console.warn('html2pdf generation warning, falling back to browser print:', err);
-      printCollectiveReport();
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="download" class="w-4 h-4"></i><span>تحميل كـ PDF</span>`;
-        initIcons();
-      }
-    });
-  } else {
+  try {
+    const blob = await renderContainerToPdfBlob(container, fileName, orientation);
+    triggerBlobDownload(blob, fileName);
+    showToast(`✅ تم تنزيل ملف الـ PDF بنجاح لـ (${studentsList.length} طالب)!`);
+  } catch (err) {
+    console.warn('Collective PDF generation warning, falling back to browser print:', err);
     printCollectiveReport();
+  } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = `<i data-lucide="download" class="w-4 h-4"></i><span>تحميل كـ PDF</span>`;
+      btn.innerHTML = `<i data-lucide="download" class="w-3.5 h-3.5"></i><span>تحميل PDF</span>`;
       initIcons();
     }
   }
@@ -7748,49 +7839,90 @@ function printCollectiveReport() {
   printHtmlContent(container.innerHTML, title, orientation);
 }
 
-function shareCollectiveReportWhatsApp() {
+async function shareCollectiveReportWhatsApp() {
   const studentsList = getCollectiveReportStudents();
-  if (studentsList.length === 0) {
+  const container = document.getElementById('collectiveReportPrintableArea');
+  if (studentsList.length === 0 || !container) {
     showToast('لا يوجد طلاب محددين لمشاركة التقرير!', 'error');
     return;
   }
 
+  const btn = document.getElementById('btnShareCollectiveWa');
+  if (btn) btn.disabled = true;
+  setPdfBusyBanner(true, `جاري تجهيز الكشف الجماعي PDF (${studentsList.length} طالب)...`);
+
   const today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
-  const selectedMonth = document.getElementById('collRepMonthSelect')?.value || currentActiveMonth || 'شهر 1';
+  const selectedMonth = document.getElementById('collRepMonthSelect')?.value || currentActiveMonth || 'شهر 11';
+  const reportType = document.getElementById('collRepTypeSelect')?.value || 'detailed_cards';
+  const orientation = (reportType === 'detailed_cards') ? 'portrait' : 'landscape';
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const fileName = `كشف_جماعي_${studentsList.length}_طالب.pdf`;
 
-  let text = `📋 *تقرير سنتر الأرائج التعليمي*\n`;
-  text += `📅 التاريخ: ${today}\n`;
+  let hostedUrl = '';
+  try {
+    if (studentsList.length <= 20) {
+      const uploadTask = (async () => {
+        const blob = await renderContainerToPdfBlob(container, fileName, orientation);
+        const pdfBase64 = await blobToBase64(blob);
+        const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+        const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: `group_${studentsList.length}`,
+            filename: fileName,
+            pdfBase64,
+            isDemo: Boolean(window.IS_DEMO_MODE)
+          })
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
+          hostedUrl = upJson.url;
+        }
+      })();
+      await Promise.race([
+        uploadTask,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('collective_pdf_timeout')), 14000))
+      ]);
+    }
+  } catch (err) {
+    console.warn('[Collective PDF Upload] fallback to text summary:', err);
+  } finally {
+    setPdfBusyBanner(false);
+    if (btn) btn.disabled = false;
+  }
+
+  let text = `📋 *تقرير جماعي - ${cName}*\n`;
+  text += `📅 التاريخ: ${today} | 📌 الفترة: ${selectedMonth}\n`;
   text += `👥 إجمالي الطلاب: ${studentsList.length} طالب\n`;
-  text += `📌 الفترة: ${selectedMonth}\n`;
-  text += `────────────────────\n\n`;
-
-  studentsList.forEach((st, i) => {
-    const rate = st._metrics ? st._metrics.attendanceRate + '%' : '-';
-    const evalText = st._metrics ? st._metrics.gradeEvaluation : '-';
-    text += `${i + 1}. *${st.name}* (#${st.code}) - ${st.grade || 'عام'}\n`;
-    text += `   • نسبة الحضور: ${rate} (${evalText})\n`;
-    if (st.subjectsSummary) text += `   • المواد: ${st.subjectsSummary}\n`;
-    text += `\n`;
-  });
-
-  text += `────────────────────\nسنتر الأرائج التعليمي — إدارة المنظومة`;
-
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).then(() => {
-      showToast(`✅ تم نسخ ملخص تقرير ${studentsList.length} طالب إلى الحافظة جاهزاً للواتساب!`);
-    }).catch(() => {
-      prompt('انسخ نص تقرير واتساب:', text);
-    });
+  if (hostedUrl) {
+    text += `\n📄 *اضغط هنا لفتح وتحميل الكشف الجماعي الكامل PDF:*\n${hostedUrl}`;
   } else {
-    prompt('انسخ نص تقرير واتساب:', text);
+    text += `────────────────────\n`;
+    studentsList.slice(0, 15).forEach((st, i) => {
+      const rate = st._metrics ? st._metrics.attendanceRate + '%' : '-';
+      const evalText = st._metrics ? st._metrics.gradeEvaluation : '-';
+      text += `${i + 1}. *${st.name}* (#${st.code}) — حضور ${rate} (${evalText})\n`;
+    });
+    if (studentsList.length > 15) {
+      text += `... و(${studentsList.length - 15}) طالب آخرين`;
+    }
   }
 
-  // Also offer quick WhatsApp open
-  const confirmOpen = confirm(`تم نسخ نص تقرير (${studentsList.length} طالب) إلى الحافظة بنجاح!\n\nهل ترغب في فتح واتساب الآن لمشاركة التقرير؟`);
-  if (confirmOpen) {
-    const encoded = encodeURIComponent(text);
-    window.open(`https://wa.me/?text=${encoded}`, '_blank');
+  const waWebUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const waDeepLink = `whatsapp://send?text=${encodeURIComponent(text)}`;
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+  if (isMobileDevice) {
+    window.location.href = waDeepLink;
+    setTimeout(() => {
+      if (!document.hidden) showInstantWhatsAppLaunchPrompt(waWebUrl, 'للمشاركة الجماعية');
+    }, 1200);
+  } else {
+    const opened = window.open(waWebUrl, '_blank');
+    if (!opened) showInstantWhatsAppLaunchPrompt(waWebUrl, 'للمشاركة الجماعية');
   }
+  showToast(hostedUrl ? '✅ تم رفع الكشف الجماعي PDF وفتح واتساب للمشاركة!' : '✅ تم تجهيز ملخص الكشف الجماعي وفتح واتساب!');
 }
 
 // ====================================================
