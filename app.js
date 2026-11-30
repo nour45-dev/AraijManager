@@ -6181,7 +6181,7 @@ function refreshActiveStudentReportModal() {
   setTxt('reportStudentArea', student.area || 'غير محدد');
   setTxt('reportStudentOwnPhone', student.phone || 'غير مسجل');
   setTxt('reportParentPhone', student.parentPhone || 'غير مسجل');
-  setTxt('reportPortalUrlText', `${window.location.origin}/parent (كود: #${student.code})`);
+  setTxt('reportPortalUrlText', `${window.location.origin}/parent`);
 
   setTxt('reportOverallGradeBadge', rep.overallEval);
   setTxt('reportAcademicScore', rep.grandMax > 0 ? `المجموع: ${rep.grandScore} / ${rep.grandMax} (${rep.grandScorePct}%)` : 'متابعة حضور وانتظام');
@@ -6575,6 +6575,9 @@ async function generateStudentReportPdfBlob(student, monthScope) {
           return true;
         },
         onclone: (clonedDoc) => {
+          const fixStyle = clonedDoc.createElement('style');
+          fixStyle.textContent = '* { letter-spacing: 0 !important; word-spacing: normal !important; }';
+          clonedDoc.head.appendChild(fixStyle);
           clonedDoc.documentElement.setAttribute('dir', 'ltr');
           clonedDoc.documentElement.style.cssText = 'margin:0!important;padding:0!important;width:748px!important;background:#ffffff!important;overflow:visible!important;';
           clonedDoc.body.style.cssText = 'margin:0!important;padding:0!important;width:748px!important;background:#ffffff!important;overflow:visible!important;position:static!important;';
