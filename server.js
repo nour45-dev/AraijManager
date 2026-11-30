@@ -1184,7 +1184,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.7.0',
+    version: '7.8.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
@@ -1419,8 +1419,14 @@ app.post('/api/whatsapp/send-pdf', async (req, res) => {
         })
       });
       const apiJson = await apiRes.json().catch(() => ({}));
-      if (!apiRes.ok || apiJson.error) {
-        return res.status(502).json({ status: 'error', message: apiJson.error || 'فشل الإرسال عبر UltraMsg' });
+      const errMsg = String(apiJson.error || apiJson.message || '');
+      const noWa = /not.?exist|invalid.?number|no.?whatsapp|not.?registered|chat.?not.?found/i.test(errMsg);
+      if (!apiRes.ok || apiJson.error || apiJson.sent === 'false') {
+        return res.status(noWa ? 422 : 502).json({
+          status: 'error',
+          reason: noWa ? 'no_whatsapp' : 'gateway_error',
+          message: noWa ? 'الرقم غير مسجل على واتساب' : (errMsg || 'فشل الإرسال عبر UltraMsg')
+        });
       }
       return res.json({ status: 'success', provider: 'ultramsg', result: apiJson });
     }
@@ -1439,8 +1445,14 @@ app.post('/api/whatsapp/send-pdf', async (req, res) => {
         })
       });
       const apiJson = await apiRes.json().catch(() => ({}));
+      const errMsg = String(apiJson.message || apiJson.description || '');
+      const noWa = /not.?exist|no.?whatsapp|invalid|chatid/i.test(errMsg);
       if (!apiRes.ok || !apiJson.idMessage) {
-        return res.status(502).json({ status: 'error', message: apiJson.message || 'فشل الإرسال عبر Green-API' });
+        return res.status(noWa ? 422 : 502).json({
+          status: 'error',
+          reason: noWa ? 'no_whatsapp' : 'gateway_error',
+          message: noWa ? 'الرقم غير مسجل على واتساب' : (errMsg || 'فشل الإرسال عبر Green-API')
+        });
       }
       return res.json({ status: 'success', provider: 'greenapi', result: apiJson });
     }

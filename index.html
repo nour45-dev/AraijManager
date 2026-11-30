@@ -59,7 +59,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v7.7') {
+            if (k !== 'araij-manager-v7.8') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -3233,6 +3233,9 @@
           </div>
         </div>
 
+        <!-- Batch Results & Failed/No-WhatsApp Summary -->
+        <div id="bulkDispatchResultBox" class="hidden rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5 text-xs"></div>
+
         <!-- Selected Students Queue List -->
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
@@ -3262,9 +3265,14 @@
             <span id="btnCopyAllText">نسخ الكل</span>
           </button>
 
-          <button type="button" onclick="sendNextBulkWhatsApp()" id="btnSendNextBulk" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer">
-            <i data-lucide="send" class="w-3.5 h-3.5"></i>
-            <span id="btnSendNextBulkText">بدء إرسال التقارير (التالي)</span>
+          <button type="button" onclick="sendNextBulkWhatsApp()" id="btnSendNextBulk" class="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold flex items-center gap-1.5 border border-emerald-300 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="step-forward" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span id="btnSendNextBulkText">إرسال التالي</span>
+          </button>
+
+          <button type="button" onclick="sendAllBulkWhatsAppBatch()" id="btnSendAllBulkBatch" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span id="btnSendAllBulkBatchText">إرسال للكل دفعة واحدة</span>
           </button>
         </div>
       </div>
@@ -3525,15 +3533,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261130_v77"></script>
-  <script src="app.js?v=20261130_v77"></script>
+  <script src="data.js?v=20261130_v78"></script>
+  <script src="app.js?v=20261130_v78"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Auto-Update
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261130_v77')
+        navigator.serviceWorker.register('./sw.js?v=20261130_v78')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

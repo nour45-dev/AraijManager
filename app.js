@@ -6929,6 +6929,9 @@ function openBulkWhatsAppModal() {
   }
 
   bulkQueueCurrentIndex = 0;
+  bulkBatchResults = new Map();
+  const resBox = document.getElementById('bulkDispatchResultBox');
+  if (resBox) { resBox.classList.add('hidden'); resBox.innerHTML = ''; }
   const modal = document.getElementById('bulkWhatsAppModal');
   if (modal) modal.classList.remove('hidden');
 
@@ -6944,6 +6947,8 @@ function closeBulkWhatsAppModal() {
 function getSelectedStudentsList() {
   return allStudents.filter(s => selectedStudentCodes.has(String(s.code)));
 }
+
+let bulkBatchResults = new Map();
 
 function renderBulkWhatsAppQueue() {
   const container = document.getElementById('bulkQueueContainer');
@@ -6965,10 +6970,10 @@ function renderBulkWhatsAppQueue() {
 
   if (btnNextText) {
     if (bulkQueueCurrentIndex >= total) {
-      btnNextText.textContent = '🎉 تم إرسال كافة التقارير بنجاح!';
+      btnNextText.textContent = '🎉 تم إرسال الكل!';
     } else {
       const nextSt = selectedList[bulkQueueCurrentIndex];
-      btnNextText.textContent = `إرسال ${isStudentMode ? 'للطالب' : 'لولي أمر'} (${nextSt?.name || 'التالي'}) (${bulkQueueCurrentIndex + 1}/${total})`;
+      btnNextText.textContent = `إرسال التالي (${nextSt?.name?.split(' ')[0] || ''} ${bulkQueueCurrentIndex + 1}/${total})`;
     }
   }
 
@@ -6981,38 +6986,47 @@ function renderBulkWhatsAppQueue() {
 
   container.innerHTML = selectedList.map((st, idx) => {
     const rawPhone = isStudentMode ? (st.phone || '') : (st.parentPhone || st.phone || '');
-    const isSent = idx < bulkQueueCurrentIndex;
-    const isCurrent = idx === bulkQueueCurrentIndex;
+    const batchEntry = bulkBatchResults.get(String(st.code));
+    const isSent = batchEntry ? batchEntry.status === 'sent' : (idx < bulkQueueCurrentIndex);
+    const isCurrent = !batchEntry && idx === bulkQueueCurrentIndex;
 
-    const rowStatusBadge = isSent ? 
-      '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">تم الإرسال ✓</span>' :
-      isCurrent ?
-      '<span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-300 animate-pulse">التالي ➔</span>' :
-      '<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">بالانتظار</span>';
+    let rowStatusBadge = '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-bold text-[10.5px]">بالانتظار</span>';
+    if (batchEntry) {
+      if (batchEntry.status === 'sent') {
+        rowStatusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300 text-[10.5px]">تم الإرسال ✓</span>';
+      } else if (batchEntry.status === 'sending') {
+        rowStatusBadge = '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-300 animate-pulse text-[10.5px]">جاري الإرسال...</span>';
+      } else {
+        rowStatusBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold border border-rose-300 text-[10.5px]">${batchEntry.reason || 'لم يُرسل'}</span>`;
+      }
+    } else if (isSent) {
+      rowStatusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300 text-[10.5px]">تم الإرسال ✓</span>';
+    } else if (isCurrent) {
+      rowStatusBadge = '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-300 animate-pulse text-[10.5px]">التالي ➔</span>';
+    }
 
     return `
-      <div class="p-3 flex items-center justify-between gap-3 ${isCurrent ? 'bg-sky-50 border-r-4 border-sky-500' : 'bg-white hover:bg-slate-50'} transition-colors">
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-xl ${isSent ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'} flex items-center justify-center font-bold text-xs shrink-0 font-mono">
+      <div class="p-3 flex items-center justify-between gap-2 ${isCurrent ? 'bg-sky-50 border-r-4 border-sky-500' : 'bg-white hover:bg-slate-50'} transition-colors">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-7 h-7 rounded-xl ${isSent ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'} flex items-center justify-center font-bold text-xs shrink-0 font-mono">
             ${idx + 1}
           </div>
-          <div>
-            <div class="font-bold text-slate-900 flex items-center gap-1.5">
-              <span>${st.name}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+              <span class="truncate">${st.name}</span>
               <span class="text-sky-700 font-mono text-[11px]">#${st.code}</span>
               <span class="text-slate-500 text-[10px]">(${st.grade})</span>
             </div>
-            <div class="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5">
+            <div class="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5 flex-wrap">
               <span class="font-mono font-bold ${rawPhone ? 'text-emerald-700' : 'text-rose-600'}">${isStudentMode ? '🎓 ' : '👨‍👩‍👦 '}${rawPhone || 'بدون رقم مسجل'}</span>
               <span>• حضور: ${st._metrics?.attendanceRate || 0}%</span>
-              <span>• ${Object.keys(st.academicSubjects || {}).length} مواد</span>
             </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0">
           ${rowStatusBadge}
-          <button type="button" onclick="sendBulkStudentWhatsApp('${st.code}', ${idx})" class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all" title="إرسال فوري">
+          <button type="button" onclick="sendBulkStudentWhatsApp('${st.code}', ${idx})" class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all cursor-pointer" title="إرسال فوري">
             <i data-lucide="send" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -7081,6 +7095,199 @@ function sendNextBulkWhatsApp() {
   sendBulkStudentWhatsApp(nextSt.code, bulkQueueCurrentIndex);
 }
 window.sendNextBulkWhatsApp = sendNextBulkWhatsApp;
+
+function openWaGatewaySettingsShortcut() {
+  closeBulkWhatsAppModal();
+  if (typeof switchTab === 'function') {
+    switchTab('users_mgmt');
+    setTimeout(() => {
+      document.getElementById('settingWaProvider')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 250);
+  }
+}
+window.openWaGatewaySettingsShortcut = openWaGatewaySettingsShortcut;
+
+function copyUnsentBulkList() {
+  const unsent = Array.from(bulkBatchResults.values()).filter(r => r.status !== 'sent');
+  if (unsent.length === 0) {
+    showToast('✅ تم الإرسال لجميع الطلاب بنجاح!');
+    return;
+  }
+  const text = `⚠️ قائمة الطلاب الذين لم يُرسل لهم التقرير (${unsent.length} طالب):\n` +
+    unsent.map((r, i) => `${i + 1}. ${r.name} (#${r.code}) — الهاتف: ${r.phone || 'غير مسجل'} — السبب: ${r.reason}`).join('\n');
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => showToast('📋 تم نسخ قائمة من لم يُرسل لهم التقرير!'));
+  } else {
+    prompt('انسخ القائمة:', text);
+  }
+}
+window.copyUnsentBulkList = copyUnsentBulkList;
+
+function renderBulkDispatchResultSummary({ sentCount, unsentList, gatewayMissing = false, total = 0 }) {
+  const box = document.getElementById('bulkDispatchResultBox');
+  if (!box) return;
+  box.classList.remove('hidden');
+
+  const unsentRowsHtml = unsentList.length > 0 ? `
+    <div class="max-h-40 overflow-y-auto rounded-xl border border-rose-200 bg-white divide-y divide-rose-100">
+      ${unsentList.map((u, idx) => `
+        <div class="px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+          <div class="min-w-0">
+            <span class="font-extrabold text-slate-900">${idx + 1}. ${u.name}</span>
+            <span class="text-sky-700 font-mono">#${u.code}</span>
+            <span class="text-slate-500 font-mono">(${u.phone || 'بدون رقم'})</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold shrink-0">${u.reason}</span>
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
+
+  box.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+        <span>📊 ملخص نتائج الإرسال الجماعي:</span>
+      </div>
+      <div class="flex items-center gap-1.5 font-mono font-bold text-[11px]">
+        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">✅ أُرسل: ${sentCount}</span>
+        <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">⚠️ لم يُرسل: ${unsentList.length}</span>
+      </div>
+    </div>
+    ${gatewayMissing ? `
+      <div class="p-2.5 rounded-xl bg-white border border-amber-300 text-slate-700 space-y-2 leading-relaxed">
+        <p class="font-extrabold text-amber-900">💡 لتشغيل الإرسال التلقائي للكل دفعة واحدة بدون فتح واتساب لكل طالب:</p>
+        <p class="text-[11px]">واتساب يمنع المتصفح من إرسال ${total} رسالة تلقائياً إلا عبر ربط <strong>بوابة واتساب (UltraMsg أو Green-API)</strong> من الإعدادات في 30 ثانية — وبعدها يرسل النظام لكل من لديه واتساب دفعة واحدة ويعرض لك هنا قائمة من ليس لديه واتساب أو رقمه ناقص!</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="openWaGatewaySettingsShortcut()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] cursor-pointer">⚙️ تفعيل بوابة الإرسال التلقائي الآن</button>
+          <button type="button" onclick="sendNextBulkWhatsApp()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">💬 المتابعة بالإرسال السريع (طالب بطالب)</button>
+        </div>
+      </div>
+    ` : ''}
+    ${unsentList.length > 0 ? `
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-rose-800 text-[11px]">❌ قائمة الطلاب الذين لم يُرسل لهم التقرير (${unsentList.length}):</span>
+          <button type="button" onclick="copyUnsentBulkList()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10.5px] cursor-pointer">📋 نسخ القائمة</button>
+        </div>
+        ${unsentRowsHtml}
+      </div>
+    ` : (!gatewayMissing ? `<div class="p-2 rounded-xl bg-emerald-100 text-emerald-900 font-extrabold text-center">🎉 تم إرسال التقرير PDF بنجاح لجميع الطلاب المحددين (${sentCount} من ${total})!</div>` : '')}
+  `;
+}
+
+async function sendAllBulkWhatsAppBatch() {
+  const selectedList = getSelectedStudentsList();
+  if (selectedList.length === 0) {
+    alert('يرجى تحديد طلاب أولاً!');
+    return;
+  }
+
+  const recipientMode = document.getElementById('bulkWaRecipientSelect')?.value || 'parent';
+  const monthScope = document.getElementById('bulkWaMonthSelect')?.value || currentActiveMonth;
+  const isStudentMode = recipientMode === 'student';
+  const hasGateway = Boolean(!window.IS_DEMO_MODE && window.CENTER_SETTINGS && window.CENTER_SETTINGS.waGatewayEnabled);
+
+  bulkBatchResults = new Map();
+  const unsentList = [];
+
+  if (!hasGateway) {
+    // Pre-scan all selected students immediately to report missing phones + explain 1-click gateway activation
+    selectedList.forEach(st => {
+      const rawPhone = isStudentMode ? (st.phone || '') : (st.parentPhone || st.phone || '');
+      const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+      if (!cleanPhone || cleanPhone.length < 11) {
+        const entry = { code: st.code, name: st.name, phone: rawPhone, status: 'missing_phone', reason: 'بدون رقم هاتف مسجل' };
+        bulkBatchResults.set(String(st.code), entry);
+        unsentList.push(entry);
+      }
+    });
+    renderBulkWhatsAppQueue();
+    renderBulkDispatchResultSummary({ sentCount: 0, unsentList, gatewayMissing: true, total: selectedList.length });
+    initIcons();
+    showToast(unsentList.length > 0
+      ? `⚠️ تم رصد ${unsentList.length} طالب بدون رقم هاتف — فعّل البوابة للإرسال الدفعي الصامت`
+      : '💡 فعّل بوابة الواتساب من الإعدادات للإرسال دفعة واحدة، أو استخدم «إرسال التالي»');
+    return;
+  }
+
+  const btnAll = document.getElementById('btnSendAllBulkBatch');
+  const btnAllTxt = document.getElementById('btnSendAllBulkBatchText');
+  if (btnAll) btnAll.disabled = true;
+
+  let sentCount = 0;
+  const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+
+  try {
+    for (let i = 0; i < selectedList.length; i++) {
+      const st = selectedList[i];
+      const rawPhone = isStudentMode ? (st.phone || '') : (st.parentPhone || st.phone || '');
+      const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
+
+      if (btnAllTxt) btnAllTxt.textContent = `جاري الإرسال (${i + 1}/${selectedList.length})...`;
+
+      if (!cleanPhone || cleanPhone.length < 11) {
+        const entry = { code: st.code, name: st.name, phone: rawPhone, status: 'missing_phone', reason: 'بدون رقم هاتف مسجل' };
+        bulkBatchResults.set(String(st.code), entry);
+        unsentList.push(entry);
+        renderBulkWhatsAppQueue();
+        continue;
+      }
+
+      bulkBatchResults.set(String(st.code), { code: st.code, name: st.name, phone: rawPhone, status: 'sending', reason: 'جاري الإرسال...' });
+      renderBulkWhatsAppQueue();
+
+      try {
+        const pdf = await generateStudentReportPdfBlob(st, monthScope);
+        const pdfBase64 = await blobToBase64(pdf.blob);
+        const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: st.code, filename: pdf.filename, pdfBase64, isDemo: false })
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (!upRes.ok || !upJson.url) throw new Error('فشل رفع PDF');
+
+        const gwRes = await fetch(`${baseUrl}/api/whatsapp/send-pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: cleanPhone,
+            pdfUrl: upJson.url,
+            filename: pdf.filename,
+            caption: buildPdfCaption(st, recipientMode)
+          })
+        });
+        const gwJson = await gwRes.json().catch(() => ({}));
+        if (gwRes.ok && gwJson.status === 'success') {
+          sentCount++;
+          bulkQueueCurrentIndex = Math.max(bulkQueueCurrentIndex, i + 1);
+          bulkBatchResults.set(String(st.code), { code: st.code, name: st.name, phone: rawPhone, status: 'sent', reason: 'تم الإرسال' });
+        } else {
+          const reason = gwJson.reason === 'no_whatsapp' ? 'الرقم غير مسجل على واتساب' : (gwJson.message || 'تعذر الإرسال');
+          const entry = { code: st.code, name: st.name, phone: rawPhone, status: gwJson.reason || 'failed', reason };
+          bulkBatchResults.set(String(st.code), entry);
+          unsentList.push(entry);
+        }
+      } catch (err) {
+        const entry = { code: st.code, name: st.name, phone: rawPhone, status: 'failed', reason: 'خطأ في الإرسال' };
+        bulkBatchResults.set(String(st.code), entry);
+        unsentList.push(entry);
+      }
+
+      renderBulkWhatsAppQueue();
+      await new Promise(r => setTimeout(r, 350));
+    }
+
+    renderBulkDispatchResultSummary({ sentCount, unsentList, gatewayMissing: false, total: selectedList.length });
+    logActivity('إرسال جماعي تلقائي (PDF)', `تم إرسال ${sentCount} من أصل ${selectedList.length} تقرير PDF عبر البوابة (${unsentList.length} لم يُرسل)`, '-', '-');
+    showToast(`✅ اكتمل الإرسال الجماعي: أُرسل لـ ${sentCount} طالب، ولم يُرسل لـ ${unsentList.length} طالب`);
+  } finally {
+    if (btnAll) btnAll.disabled = false;
+    if (btnAllTxt) btnAllTxt.textContent = 'إرسال للكل دفعة واحدة';
+    initIcons();
+  }
+}
+window.sendAllBulkWhatsAppBatch = sendAllBulkWhatsAppBatch;
 
 function copyAllSelectedReportsText() {
   const selectedList = getSelectedStudentsList();
