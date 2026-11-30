@@ -6555,7 +6555,7 @@ async function generateStudentReportPdfBlob(student, monthScope) {
       if (ct) {
         ct.style.cssText = 'position:relative;top:0;left:0;margin:0;padding:0;width:748px;max-width:748px;background:#ffffff;direction:rtl;box-sizing:border-box;';
       }
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise(r => setTimeout(r, 35));
       const renderHeight = Math.max(420, Math.ceil((ct && ct.scrollHeight) || 900) + 12);
       const overlayRef = ov;
       this.opt.html2canvas = Object.assign({}, this.opt.html2canvas, {
@@ -6619,44 +6619,87 @@ function blobToBase64(blob) {
   });
 }
 
+function showInstantWhatsAppLaunchPrompt(waUrl, targetTitle) {
+  const existing = document.getElementById('waDirectLaunchPrompt');
+  if (existing) existing.remove();
+  const box = document.createElement('div');
+  box.id = 'waDirectLaunchPrompt';
+  box.setAttribute('data-html2canvas-ignore', 'true');
+  box.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl;font-family:Cairo,sans-serif;';
+  box.innerHTML = `
+    <div style="background:#ffffff;border:2px solid #10b981;border-radius:22px;padding:24px;max-width:360px;width:100%;text-align:center;box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+      <div style="font-size:34px;margin-bottom:8px;">✅📄</div>
+      <h3 style="margin:0 0 6px 0;font-size:16px;font-weight:900;color:#0f172a;">تم تجهيز ورفع التقرير PDF بنجاح!</h3>
+      <p style="margin:0 0 16px 0;font-size:12.5px;color:#475569;font-weight:700;">اضغط الزر بالأسفل لفتح محادثة واتساب ${targetTitle} مباشرةً:</p>
+      <a href="${waUrl}" target="_blank" rel="noopener" onclick="document.getElementById('waDirectLaunchPrompt')?.remove()" style="display:block;background:linear-gradient(135deg,#059669,#0d9488);color:#ffffff;text-decoration:none;padding:12px 18px;border-radius:14px;font-weight:900;font-size:13.5px;margin-bottom:8px;">💬 فتح محادثة واتساب الآن</a>
+      <button type="button" onclick="document.getElementById('waDirectLaunchPrompt')?.remove()" style="background:#f1f5f9;color:#475569;border:0;padding:8px 16px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;">إغلاق</button>
+    </div>
+  `;
+  document.body.appendChild(box);
+}
+
+function setPdfBusyBanner(visible, text = '') {
+  let el = document.getElementById('pdfBusyOverlayBanner');
+  if (!visible) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pdfBusyOverlayBanner';
+    el.setAttribute('data-html2canvas-ignore', 'true');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl;font-family:Cairo,sans-serif;';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `
+    <div style="background:#ffffff;border:2px solid #0284c7;border-radius:20px;padding:22px 24px;max-width:340px;width:100%;text-align:center;box-shadow:0 16px 40px rgba(2,132,199,0.2);">
+      <div style="font-size:30px;margin-bottom:8px;">📄⚡</div>
+      <div style="font-size:14.5px;font-weight:900;color:#0369a1;margin-bottom:4px;">${text || 'جاري تجهيز ملف التقرير (PDF)...'}</div>
+      <div style="font-size:12px;color:#475569;font-weight:700;">لحظة واحدة وسيتم فتح محادثة واتساب تلقائياً</div>
+    </div>
+  `;
+}
+
 async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, monthScope) {
   const isStudentTarget = recipientType === 'student';
   const targetTitle = isStudentTarget ? 'للطالب نفسه' : 'لولي الأمر';
   const cleanPhone = normalizeWhatsAppPhoneDigits(rawPhone);
   const useGateway = Boolean(!window.IS_DEMO_MODE && window.CENTER_SETTINGS && window.CENTER_SETTINGS.waGatewayEnabled && cleanPhone);
 
-  // Open target chat window synchronously inside click when using direct WhatsApp link (never downloads to staff device)
-  const preWin = useGateway ? null : window.open('', '_blank');
-  if (preWin && preWin.document) {
-    try {
-      preWin.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>جاري تجهيز التقرير PDF...</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a;text-align:center;padding:24px;"><div style="background:#fff;border:2px solid #0284c7;border-radius:20px;padding:28px 24px;max-width:380px;box-shadow:0 12px 30px rgba(2,132,199,0.12);"><div style="font-size:36px;margin-bottom:10px;">📄⏳</div><h3 style="margin:0 0 8px 0;color:#0369a1;font-size:17px;">جاري تجهيز ملف التقرير (PDF)...</h3><p style="margin:0;font-size:13px;color:#475569;line-height:1.7;">يتم الآن رفع التقرير الأكاديمي الشامل سحابياً وتحويلك تلقائياً إلى محادثة واتساب بدون تنزيل أي ملف على جهازك.</p></div></body></html>');
-      preWin.document.close();
-    } catch (e) {}
-  }
-  showToast('⏳ جاري تجهيز ورفع تقرير PDF سحابياً بدون تنزيله على جهازك...');
+  // Stay in active foreground tab while generating PDF so mobile PWA/Chrome never background-throttles canvas rendering
+  setPdfBusyBanner(true, `جاري تجهيز تقرير PDF (${student.name})...`);
 
   let pdf = null;
   let hostedUrl = '';
   try {
-    pdf = await generateStudentReportPdfBlob(student, monthScope);
-    const pdfBase64 = await blobToBase64(pdf.blob);
-    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
-    const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: student.code,
-        filename: pdf.filename,
-        pdfBase64,
-        isDemo: Boolean(window.IS_DEMO_MODE)
-      })
-    });
-    const upJson = await upRes.json().catch(() => ({}));
-    if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
-      hostedUrl = upJson.url;
-    }
+    const uploadTask = (async () => {
+      pdf = await generateStudentReportPdfBlob(student, monthScope);
+      const pdfBase64 = await blobToBase64(pdf.blob);
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+      const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: student.code,
+          filename: pdf.filename,
+          pdfBase64,
+          isDemo: Boolean(window.IS_DEMO_MODE)
+        })
+      });
+      const upJson = await upRes.json().catch(() => ({}));
+      if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
+        hostedUrl = upJson.url;
+      }
+    })();
+
+    await Promise.race([
+      uploadTask,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('pdf_timeout')), 12000))
+    ]);
   } catch (err) {
     console.warn('[PDF Upload] failed, falling back to text summary:', err);
+  } finally {
+    setPdfBusyBanner(false);
   }
 
   const caption = buildPdfCaption(student, recipientType);
@@ -6696,14 +6739,26 @@ async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, mon
 
   logActivity(`إرسال تقرير PDF (${targetTitle})`, `فتح محادثة واتساب ${targetTitle} مع رابط PDF سحابي (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
 
-  const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}` : `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
-  if (preWin && !preWin.closed) {
-    preWin.location.replace(waUrl);
+  const waWebUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}` : `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
+  const waDeepLink = cleanPhone ? `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(waMessage)}` : `whatsapp://send?text=${encodeURIComponent(waMessage)}`;
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+  if (isMobileDevice) {
+    window.location.href = waDeepLink;
+    setTimeout(() => {
+      if (!document.hidden) {
+        showInstantWhatsAppLaunchPrompt(waWebUrl, targetTitle);
+      }
+    }, 1200);
   } else {
-    window.open(waUrl, '_blank');
+    const opened = window.open(waWebUrl, '_blank');
+    if (!opened) {
+      showInstantWhatsAppLaunchPrompt(waWebUrl, targetTitle);
+    }
   }
+
   showToast(hostedUrl
-    ? `✅ تم رفع التقرير PDF وفتح واتساب ${targetTitle} بالرابط المباشر (بدون تنزيل على جهازك)!`
+    ? `✅ تم رفع التقرير PDF وفتح واتساب ${targetTitle} بالرابط المباشر!`
     : `✅ تم فتح واتساب ${targetTitle} بالتقرير التفصيلي!`);
 }
 window.deliverReportPdfViaWhatsApp = deliverReportPdfViaWhatsApp;
