@@ -6494,31 +6494,101 @@ async function generateStudentReportPdfBlob(student, monthScope) {
   const src = document.getElementById('studentPrintCardArea');
   if (!src) throw new Error('report area missing');
 
-  const holder = document.createElement('div');
-  holder.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#ffffff;direction:rtl;font-family:Cairo,sans-serif;';
   const clone = src.cloneNode(true);
   clone.removeAttribute('id');
-  clone.style.maxWidth = '794px';
-  clone.style.width = '794px';
-  clone.style.margin = '0';
-  clone.style.boxShadow = 'none';
-  holder.appendChild(clone);
-  document.body.appendChild(holder);
+  clone.style.cssText = [
+    'border: 2.5px solid #0284c7',
+    'border-radius: 18px',
+    'padding: 20px',
+    'background: #ffffff',
+    'color: #0f172a',
+    'margin: 0',
+    'width: 748px',
+    'max-width: 748px',
+    'box-sizing: border-box',
+    'direction: rtl',
+    'font-family: Cairo, Tajawal, sans-serif',
+    'box-shadow: none'
+  ].join(';');
+
+  // Ensure relative images resolve cleanly and have loaded
+  const imgs = Array.from(clone.querySelectorAll('img'));
+  imgs.forEach(img => {
+    const rawSrc = img.getAttribute('src');
+    if (rawSrc && !rawSrc.startsWith('http') && !rawSrc.startsWith('data:')) {
+      img.src = new URL(rawSrc, window.location.href).href;
+    }
+  });
 
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+
+    const filename = `تقرير_${student.name}_${student.code}.pdf`;
     const opt = {
       margin: [6, 6, 6, 6],
-      filename: `تقرير_${student.name}_${student.code}.pdf`,
+      filename,
       image: { type: 'jpeg', quality: 0.96 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 794 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+        width: 748,
+        windowWidth: 748
+      },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
     };
-    const blob = await html2pdf().set(opt).from(clone).outputPdf('blob');
-    return { blob, filename: opt.filename };
+
+    const worker = html2pdf().set(opt).from(clone).toContainer();
+    await worker.then(async function () {
+      const ov = this.prop.overlay;
+      const ct = this.prop.container;
+      if (ov) {
+        ov.style.cssText = 'position:absolute;top:0;left:0;right:auto;bottom:auto;width:748px;height:auto;overflow:visible;opacity:1;z-index:-9999;pointer-events:none;background:#ffffff;direction:ltr;margin:0;padding:0;';
+      }
+      if (ct) {
+        ct.style.cssText = 'position:relative;top:0;left:0;margin:0;padding:0;width:748px;max-width:748px;background:#ffffff;direction:rtl;box-sizing:border-box;';
+      }
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const renderHeight = Math.max(420, Math.ceil((ct && ct.scrollHeight) || 900) + 12);
+      const overlayRef = ov;
+      this.opt.html2canvas = Object.assign({}, this.opt.html2canvas, {
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+        width: 748,
+        height: renderHeight,
+        windowWidth: 748,
+        windowHeight: renderHeight + 80,
+        ignoreElements: (el) => {
+          if (!el || !overlayRef) return false;
+          const tag = el.tagName;
+          if (tag === 'HTML' || tag === 'HEAD' || tag === 'BODY' || tag === 'STYLE' || tag === 'LINK') return false;
+          if (el === overlayRef || overlayRef.contains(el)) return false;
+          return true;
+        },
+        onclone: (clonedDoc) => {
+          clonedDoc.documentElement.setAttribute('dir', 'ltr');
+          clonedDoc.documentElement.style.cssText = 'margin:0!important;padding:0!important;width:748px!important;background:#ffffff!important;overflow:visible!important;';
+          clonedDoc.body.style.cssText = 'margin:0!important;padding:0!important;width:748px!important;background:#ffffff!important;overflow:visible!important;position:static!important;';
+          const cOv = clonedDoc.querySelector('.html2pdf__overlay');
+          if (cOv) cOv.style.cssText = 'position:static!important;top:0!important;left:0!important;width:748px!important;margin:0!important;padding:0!important;opacity:1!important;overflow:visible!important;background:#ffffff!important;direction:ltr!important;';
+          const cCt = clonedDoc.querySelector('.html2pdf__container');
+          if (cCt) cCt.style.cssText = 'position:static!important;width:748px!important;max-width:748px!important;margin:0!important;padding:0!important;background:#ffffff!important;direction:rtl!important;box-sizing:border-box!important;';
+        }
+      });
+    });
+
+    const blob = await worker.toCanvas().toPdf().outputPdf('blob');
+    return { blob, filename };
   } finally {
-    holder.remove();
     if (keepActive && keepActive !== student) activeReportStudent = keepActive;
   }
 }
@@ -6554,6 +6624,12 @@ async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, mon
 
   // Open target chat window synchronously inside click when using direct WhatsApp link (never downloads to staff device)
   const preWin = useGateway ? null : window.open('', '_blank');
+  if (preWin && preWin.document) {
+    try {
+      preWin.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>جاري تجهيز التقرير PDF...</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a;text-align:center;padding:24px;"><div style="background:#fff;border:2px solid #0284c7;border-radius:20px;padding:28px 24px;max-width:380px;box-shadow:0 12px 30px rgba(2,132,199,0.12);"><div style="font-size:36px;margin-bottom:10px;">📄⏳</div><h3 style="margin:0 0 8px 0;color:#0369a1;font-size:17px;">جاري تجهيز ملف التقرير (PDF)...</h3><p style="margin:0;font-size:13px;color:#475569;line-height:1.7;">يتم الآن رفع التقرير الأكاديمي الشامل سحابياً وتحويلك تلقائياً إلى محادثة واتساب بدون تنزيل أي ملف على جهازك.</p></div></body></html>');
+      preWin.document.close();
+    } catch (e) {}
+  }
   showToast('⏳ جاري تجهيز ورفع تقرير PDF سحابياً بدون تنزيله على جهازك...');
 
   let pdf = null;
@@ -6618,8 +6694,8 @@ async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, mon
   logActivity(`إرسال تقرير PDF (${targetTitle})`, `فتح محادثة واتساب ${targetTitle} مع رابط PDF سحابي (${rawPhone || 'اختيار يدوي'})`, student.code, student.name);
 
   const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}` : `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
-  if (preWin) {
-    preWin.location.href = waUrl;
+  if (preWin && !preWin.closed) {
+    preWin.location.replace(waUrl);
   } else {
     window.open(waUrl, '_blank');
   }

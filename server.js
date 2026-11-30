@@ -1184,7 +1184,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.5.0',
+    version: '7.6.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
@@ -1711,6 +1711,9 @@ app.get('/pdf-report/:id', async (req, res) => {
     const encodedName = encodeURIComponent(record.filename || `report_${cleanId}.pdf`);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="student_report_${cleanId}.pdf"; filename*=UTF-8''${encodedName}`);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('Content-Length', buf.length);
     res.send(buf);
   } catch (err) {

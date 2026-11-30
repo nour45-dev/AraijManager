@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v7.5';
+const CACHE_NAME = 'araij-manager-v7.6';
 const CORE_ASSETS = [
   '/app',
   './index.html',
@@ -95,6 +95,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = req.url;
+
+  // Let native browser / Android Custom Tabs PDF viewer fetch PDF streams directly without ServiceWorker interception
+  if (url.includes('/pdf-report/')) return;
 
   // ✅ FIX: API calls و WebSocket تُعيد دائماً من الشبكة — لا كاش أبداً
   if (shouldBypassCache(url)) {
