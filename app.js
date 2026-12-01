@@ -10936,10 +10936,11 @@ function submitManualQrCodeScan() {
 function renderQrScanFeedbackCard(student, subject, month, sessionIdx, wasRecorded, receipt = null) {
   const box = document.getElementById('qrScanFeedbackBox');
   if (!box) return;
-  const subObj = (student.academicSubjects && student.academicSubjects[subject]) || {};
+  const subObj = getEnrolledSubjectData(student.academicSubjects, subject) || (student.academicSubjects && student.academicSubjects[subject]) || {};
+  const normM = normalizeMonthKey(month) || month || currentActiveMonth;
   const teacher = cleanTeacherName(subObj.teacher, subject) || subObj.teacher || '';
   const pricing = resolveClientSubjectPricing(student.grade, teacher);
-  const pInfo = parseStudentPaymentStatus(subObj.paidMonths && subObj.paidMonths[month]);
+  const pInfo = parseStudentPaymentStatus(subObj.paidMonths && (subObj.paidMonths[normM] || subObj.paidMonths[month]));
   const sNum = sessionIdx + 1;
   const ord = SESSION_ORDINALS_CLIENT[sessionIdx] || String(sNum);
   const isCurrentSessionCovered = pInfo.isMonthPaid || pInfo.paidSessions.includes(sNum);
@@ -11042,23 +11043,27 @@ async function processScannedStudentCode(rawText, bypassCooldown = false) {
     return;
   }
 
-  const targetSubKey = st.academicSubjects[subject] ? subject : (canonicalSubjectName(subject) || subject);
-  applySessionValue(st.code, targetSubKey, sessionIdx, '✓', month);
+  const normMonth = normalizeMonthKey(month) || month || currentActiveMonth;
+  const targetSubKey = st.academicSubjects[subject] ? subject : (Object.keys(st.academicSubjects || {}).find(k => (canonicalSubjectName(k) || k) === (canonicalSubjectName(subject) || subject)) || canonicalSubjectName(subject) || subject);
+  applySessionValue(st.code, targetSubKey, sessionIdx, '✓', normMonth);
 
   let receipt = null;
   const sNum = sessionIdx + 1;
-  const beforePay = parseStudentPaymentStatus(subData.paidMonths && subData.paidMonths[month]);
+  const liveSubBefore = getEnrolledSubjectData(st.academicSubjects, targetSubKey) || subData;
+  const beforePay = parseStudentPaymentStatus(liveSubBefore.paidMonths && (liveSubBefore.paidMonths[normMonth] || liveSubBefore.paidMonths[month]));
 
   if (payMode === 'auto_session' && !beforePay.isMonthPaid && !beforePay.paidSessions.includes(sNum)) {
-    receipt = await submitStudentPaymentAction(st.code, targetSubKey, month, 'session', sNum, 'pay', false, false);
+    receipt = await submitStudentPaymentAction(st.code, targetSubKey, normMonth, 'session', sNum, 'pay', false, false);
   } else if (payMode === 'auto_month' && !beforePay.isMonthPaid) {
-    receipt = await submitStudentPaymentAction(st.code, targetSubKey, month, 'month', 0, 'pay', false, false);
+    receipt = await submitStudentPaymentAction(st.code, targetSubKey, normMonth, 'month', 0, 'pay', false, false);
   }
 
-  const afterPay = parseStudentPaymentStatus(subData.paidMonths && subData.paidMonths[month]);
+  const freshSt = allStudents.find(s => String(s.code).trim() === cleaned) || st;
+  const liveSubAfter = getEnrolledSubjectData(freshSt.academicSubjects, targetSubKey) || subData;
+  const afterPay = parseStudentPaymentStatus(liveSubAfter.paidMonths && (liveSubAfter.paidMonths[normMonth] || liveSubAfter.paidMonths[month]));
   const isCovered = afterPay.isMonthPaid || afterPay.paidSessions.includes(sNum);
   playScanTone(!isCovered);
-  renderQrScanFeedbackCard(st, targetSubKey, month, sessionIdx, true, receipt);
+  renderQrScanFeedbackCard(freshSt, targetSubKey, normMonth, sessionIdx, true, receipt);
   updateQrScannerPriceHint();
 }
 

@@ -73,7 +73,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v8.0') {
+            if (k !== 'araij-manager-v8.0.1') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -3840,15 +3840,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261201_v80"></script>
-  <script src="app.js?v=20261201_v80"></script>
+  <script src="data.js?v=20261201_v801"></script>
+  <script src="app.js?v=20261201_v801"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Seamless Background Update (NO forced mid-session reload!)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261201_v80')
+        navigator.serviceWorker.register('./sw.js?v=20261201_v801')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}
