@@ -66,14 +66,86 @@ const DEFAULT_CENTER_SETTINGS = {
   }
 };
 
+const DEFAULT_PRICING_RULES = {
+  defaultSessionPrice: 50,
+  defaultMonthPrice: 300,
+  defaultCenterPct: 25,
+  autoAbsentEnabled: true,
+  autoAbsentMinutes: 120,
+  gradePrices: {
+    'ث1': { sessionPrice: 50, monthPrice: 300 },
+    'ث2': { sessionPrice: 55, monthPrice: 320 },
+    'ث3': { sessionPrice: 65, monthPrice: 400 }
+  },
+  teacherRules: {}
+};
+
+const SESSION_ORDINALS_AR = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة'];
+
 let centerSettingsCache = JSON.parse(JSON.stringify(DEFAULT_CENTER_SETTINGS));
+let pricingRules = JSON.parse(JSON.stringify(DEFAULT_PRICING_RULES));
+let activeSessionTimers = {};
 let waGatewayConfig = { provider: 'none', instanceId: '', token: '' };
 const demoSharedReports = new Map();
 const customTeachersSet = new Set();
 
+function parsePaidSessionsServer(statusStr) {
+  const s = String(statusStr || '').trim();
+  if (s === 'paid') {
+    return { isMonthPaid: true, isExempt: false, paidSessions: [1, 2, 3, 4, 5, 6, 7, 8] };
+  }
+  if (s === 'exempt') {
+    return { isMonthPaid: true, isExempt: true, paidSessions: [1, 2, 3, 4, 5, 6, 7, 8] };
+  }
+  if (s.startsWith('sessions:')) {
+    const nums = s.slice(9).split(',')
+      .map(n => parseInt(n.trim(), 10))
+      .filter(n => !isNaN(n) && n >= 1 && n <= 8);
+    const uniq = [...new Set(nums)].sort((a, b) => a - b);
+    if (uniq.length >= 8) {
+      return { isMonthPaid: true, isExempt: false, paidSessions: [1, 2, 3, 4, 5, 6, 7, 8] };
+    }
+    return { isMonthPaid: false, isExempt: false, paidSessions: uniq };
+  }
+  return { isMonthPaid: false, isExempt: false, paidSessions: [] };
+}
+
+function serializePaidSessionsServer(numsArr) {
+  const uniq = [...new Set((numsArr || []).map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n >= 1 && n <= 8))].sort((a, b) => a - b);
+  if (uniq.length === 0) return 'unpaid';
+  if (uniq.length >= 8) return 'paid';
+  return 'sessions:' + uniq.join(',');
+}
+
+function resolveSubjectPricingServer(grade, teacher) {
+  const gNorm = normalizeGrade(grade || 'ث1');
+  const tClean = cleanTeacher(teacher || '') || String(teacher || '').trim();
+  const gRule = (pricingRules.gradePrices && pricingRules.gradePrices[gNorm]) || {};
+  const tRule = (pricingRules.teacherRules && tClean && pricingRules.teacherRules[tClean]) || {};
+
+  const sessionPrice = Number(tRule.sessionPrice > 0 ? tRule.sessionPrice : (gRule.sessionPrice > 0 ? gRule.sessionPrice : pricingRules.defaultSessionPrice)) || 50;
+  const monthPrice = Number(tRule.monthPrice > 0 ? tRule.monthPrice : (gRule.monthPrice > 0 ? gRule.monthPrice : pricingRules.defaultMonthPrice)) || 300;
+  const rawPct = tRule.centerPct !== undefined && tRule.centerPct !== '' && !isNaN(Number(tRule.centerPct))
+    ? Number(tRule.centerPct)
+    : Number(pricingRules.defaultCenterPct ?? 25);
+  const centerPct = Math.min(100, Math.max(0, rawPct));
+  const teacherPct = Math.round((100 - centerPct) * 100) / 100;
+  return { sessionPrice, monthPrice, centerPct, teacherPct };
+}
+
+function getActiveTimersListServer() {
+  const now = Date.now();
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  return Object.values(activeSessionTimers || {})
+    .filter(t => t && t.startedAt >= cutoff)
+    .sort((a, b) => b.startedAt - a.startedAt);
+}
+
 function getPublicSettings() {
   return {
     ...centerSettingsCache,
+    pricingRules,
+    activeSessionTimers: getActiveTimersListServer(),
     waGatewayEnabled: Boolean(waGatewayConfig.provider && waGatewayConfig.provider !== 'none' && waGatewayConfig.instanceId && waGatewayConfig.token),
     waGatewayProvider: waGatewayConfig.provider || 'none',
     waInstanceId: waGatewayConfig.instanceId || ''
@@ -527,6 +599,165 @@ function mergeStudentDeep(existingSt, incomingSt) {
 // Track recent Google Sheets forwards to prevent duplicate row appends
 const _recentSheetForwards = new Map();
 
+function isAttendancePresentMarkServer(val) {
+  if (!val) return false;
+  const s = String(val).trim();
+  if (!s || s === '_' || s === '-' || s === 'غ' || s === 'غائب' || s === 'غايب' || s === 'غياب' || s === '0') return false;
+  return true;
+}
+
+function detectAndStartSessionTimers(existingSt, incomingSt, byUser = 'مشرف') {
+  if (!incomingSt || !incomingSt.academicSubjects || !(pricingRules && pricingRules.autoAbsentEnabled !== false)) return;
+  const grade = normalizeGrade(incomingSt.grade || (existingSt && existingSt.grade) || 'ث1');
+  let touchedTimer = false;
+
+  for (const [rawSub, inSub] of Object.entries(incomingSt.academicSubjects)) {
+    if (!inSub || typeof inSub !== 'object') continue;
+    const canonSub = canonicalSubject(rawSub) || rawSub;
+    const exSub = (existingSt && existingSt.academicSubjects && (existingSt.academicSubjects[canonSub] || existingSt.academicSubjects[rawSub])) || {};
+    const teacher = cleanTeacher(inSub.teacher || exSub.teacher || '') || String(inSub.teacher || exSub.teacher || '').trim();
+    if (!teacher || teacher.includes('مدرس المادة')) continue;
+
+    const inMonths = inSub.months || {};
+    for (const [mKey, mArr] of Object.entries(inMonths)) {
+      if (mKey === 'شهر 1' || mKey === 'شهر 9 (سبتمبر)' || !Array.isArray(mArr)) continue;
+      const normM = normalizeMonthKeyServer(mKey) || mKey;
+      const oldArr = (exSub.months && exSub.months[normM]) || [];
+      for (let sIdx = 0; sIdx < Math.min(8, mArr.length); sIdx++) {
+        const newVal = String(mArr[sIdx] || '').trim();
+        const oldVal = String(oldArr[sIdx] || '').trim();
+        if (isAttendancePresentMarkServer(newVal) && !isAttendancePresentMarkServer(oldVal)) {
+          const timerKey = `${grade}||${canonSub}||${teacher}||${normM}||${sIdx}`;
+          const existingTimer = activeSessionTimers[timerKey];
+          if (!existingTimer) {
+            activeSessionTimers[timerKey] = {
+              key: timerKey,
+              grade,
+              subject: canonSub,
+              teacher,
+              month: normM,
+              sessionIdx: sIdx,
+              startedAt: Date.now(),
+              startedBy: byUser,
+              finalizedAt: null,
+              autoAbsentCount: 0
+            };
+            touchedTimer = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (touchedTimer) {
+    // Prune timers older than 48h to keep settings compact
+    const minTs = Date.now() - 48 * 60 * 60 * 1000;
+    for (const [k, v] of Object.entries(activeSessionTimers)) {
+      if (!v || v.startedAt < minTs) delete activeSessionTimers[k];
+    }
+    dbInstance.setSetting('activeSessionTimers', activeSessionTimers).catch(() => {});
+    broadcast({
+      type: 'SESSION_TIMERS_UPDATE',
+      timers: getActiveTimersListServer(),
+      autoAbsentMinutes: Number(pricingRules.autoAbsentMinutes) || 120,
+      timestamp: Date.now()
+    });
+  }
+}
+
+async function runAutoAbsentSweep(forceKey = null, triggeredBy = 'النظام التلقائي (بعد ساعتين)') {
+  if (!forceKey && pricingRules && pricingRules.autoAbsentEnabled === false) return { finalized: 0, markedStudents: 0 };
+  const windowMs = (Math.max(5, Number(pricingRules.autoAbsentMinutes) || 120)) * 60 * 1000;
+  const now = Date.now();
+  let finalizedSessions = 0;
+  let totalMarked = 0;
+  const allChangedStudents = [];
+
+  for (const [tKey, timer] of Object.entries(activeSessionTimers || {})) {
+    if (!timer || timer.finalizedAt) continue;
+    const isDue = forceKey ? (tKey === forceKey) : ((now - timer.startedAt) >= windowMs);
+    if (!isDue) continue;
+
+    const sessionMarked = [];
+    const sIdx = Number(timer.sessionIdx);
+    students.forEach(st => {
+      if (!st || !st.academicSubjects) return;
+      if (normalizeGrade(st.grade) !== timer.grade) return;
+      const subObj = st.academicSubjects[timer.subject];
+      if (!subObj) return;
+      const stTeacher = cleanTeacher(subObj.teacher || '') || String(subObj.teacher || '').trim();
+      if (timer.teacher && stTeacher !== timer.teacher) return;
+
+      if (!subObj.months) subObj.months = {};
+      if (!Array.isArray(subObj.months[timer.month])) {
+        subObj.months[timer.month] = ['', '', '', '', '', '', '', ''];
+      }
+      while (subObj.months[timer.month].length < 8) subObj.months[timer.month].push('');
+
+      const curVal = String(subObj.months[timer.month][sIdx] || '').trim();
+      if (!curVal || curVal === '_' || curVal === '-') {
+        subObj.months[timer.month][sIdx] = 'غ';
+        if (timer.month.includes('11') && Array.isArray(subObj.sessions)) {
+          while (subObj.sessions.length < 8) subObj.sessions.push('');
+          subObj.sessions[sIdx] = 'غ';
+        }
+        st._metrics = computeStudentMetrics(st.academicSubjects);
+        rebuildStudentSummary(st);
+        sessionMarked.push(st);
+        allChangedStudents.push(st);
+      }
+    });
+
+    timer.finalizedAt = now;
+    timer.autoAbsentCount = sessionMarked.length;
+    finalizedSessions++;
+    totalMarked += sessionMarked.length;
+
+    const dObj = new Date(now);
+    const dateStr = dObj.toLocaleDateString('ar-EG');
+    const timeStr = dObj.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logItem = {
+      id: 'log_autoabs_' + now + '_' + finalizedSessions,
+      userName: triggeredBy,
+      actionType: 'رصد غياب تلقائي ذكي',
+      details: `تسجيل غياب تلقائي لـ (${sessionMarked.length}) طالب متأخر بعد إغلاق حصة (${timer.sessionIdx + 1}) لمادة ${timer.subject} (${timer.teacher} - ${timer.grade} - ${timer.month})`,
+      studentCode: '',
+      studentName: '',
+      dateStr,
+      timeStr,
+      fullTime: `${dateStr} - ${timeStr}`
+    };
+    auditLogs.unshift(logItem);
+    if (dbInstance.hasPostgres) {
+      dbInstance.pgAddAuditLog(logItem).catch(() => {});
+    }
+  }
+
+  if (finalizedSessions > 0) {
+    if (allChangedStudents.length > 0) saveDatabase(allChangedStudents);
+    saveAuditLogs();
+    await dbInstance.setSetting('activeSessionTimers', activeSessionTimers).catch(() => {});
+    broadcast({
+      type: 'DATA_UPDATE',
+      action: 'auto_absent_sweep',
+      payload: { students: allChangedStudents, timers: getActiveTimersListServer() },
+      data: { students: allChangedStudents },
+      byUser: triggeredBy,
+      timestamp: Date.now(),
+      studentsCount: students.length,
+      sound: totalMarked > 0
+    });
+    broadcast({
+      type: 'SESSION_TIMERS_UPDATE',
+      timers: getActiveTimersListServer(),
+      autoAbsentMinutes: Number(pricingRules.autoAbsentMinutes) || 120,
+      timestamp: Date.now()
+    });
+  }
+
+  return { finalized: finalizedSessions, markedStudents: totalMarked, timers: getActiveTimersListServer() };
+}
+
 // Central Handler for Sync Actions (both REST & WS)
 function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null, clientId = '') {
   let updatedCount = 0;
@@ -568,9 +799,11 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
     const code = String(updated.code || '').trim();
     const idx = students.findIndex(s => String(s.code).trim() === code);
     if (idx >= 0) {
+      detectAndStartSessionTimers(students[idx], updated, byUser);
       students[idx] = mergeStudentDeep(students[idx], updated);
       changedStudents.push(students[idx]);
     } else {
+      detectAndStartSessionTimers(null, updated, byUser);
       rebuildStudentSummary(updated);
       students.unshift(updated);
       changedStudents.push(updated);
@@ -621,9 +854,11 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
       const code = String(st.code || '').trim();
       const idx = students.findIndex(s => String(s.code).trim() === code);
       if (idx >= 0) {
+        detectAndStartSessionTimers(students[idx], st, byUser);
         students[idx] = mergeStudentDeep(students[idx], st);
         changedStudents.push(students[idx]);
       } else {
+        detectAndStartSessionTimers(null, st, byUser);
         rebuildStudentSummary(st);
         students.unshift(st);
         changedStudents.push(st);
@@ -1184,7 +1419,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '7.8.0',
+    version: '8.0.0',
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
     clientsCount: wss.clients.size,
@@ -1342,6 +1577,41 @@ app.post('/api/settings', async (req, res) => {
       if (tok || prov === 'none') waGatewayConfig.token = tok;
       await dbInstance.setSetting('waGateway', waGatewayConfig);
     }
+    if (incoming.pricingRules && typeof incoming.pricingRules === 'object') {
+      const pr = incoming.pricingRules;
+      if (pr.defaultSessionPrice !== undefined) pricingRules.defaultSessionPrice = Math.max(0, Number(pr.defaultSessionPrice) || 0);
+      if (pr.defaultMonthPrice !== undefined) pricingRules.defaultMonthPrice = Math.max(0, Number(pr.defaultMonthPrice) || 0);
+      if (pr.defaultCenterPct !== undefined) pricingRules.defaultCenterPct = Math.min(100, Math.max(0, Number(pr.defaultCenterPct) || 0));
+      if (pr.autoAbsentEnabled !== undefined) pricingRules.autoAbsentEnabled = Boolean(pr.autoAbsentEnabled);
+      if (pr.autoAbsentMinutes !== undefined) pricingRules.autoAbsentMinutes = Math.min(720, Math.max(5, Number(pr.autoAbsentMinutes) || 120));
+      if (pr.gradePrices && typeof pr.gradePrices === 'object') {
+        pricingRules.gradePrices = pricingRules.gradePrices || {};
+        for (const [gKey, gVal] of Object.entries(pr.gradePrices)) {
+          if (gVal && typeof gVal === 'object') {
+            pricingRules.gradePrices[gKey] = {
+              sessionPrice: Math.max(0, Number(gVal.sessionPrice) || pricingRules.defaultSessionPrice),
+              monthPrice: Math.max(0, Number(gVal.monthPrice) || pricingRules.defaultMonthPrice)
+            };
+          }
+        }
+      }
+      if (pr.teacherRules && typeof pr.teacherRules === 'object') {
+        const cleanTRules = {};
+        for (const [tKey, tVal] of Object.entries(pr.teacherRules)) {
+          const cleanT = cleanTeacher(tKey) || String(tKey || '').trim();
+          if (!cleanT || !tVal || typeof tVal !== 'object') continue;
+          cleanTRules[cleanT] = {
+            sessionPrice: Number(tVal.sessionPrice) > 0 ? Number(tVal.sessionPrice) : 0,
+            monthPrice: Number(tVal.monthPrice) > 0 ? Number(tVal.monthPrice) : 0,
+            centerPct: tVal.centerPct !== undefined && tVal.centerPct !== '' && !isNaN(Number(tVal.centerPct))
+              ? Math.min(100, Math.max(0, Number(tVal.centerPct)))
+              : undefined
+          };
+        }
+        pricingRules.teacherRules = cleanTRules;
+      }
+      await dbInstance.setSetting('pricingRules', pricingRules);
+    }
     const pubSettings = getPublicSettings();
     broadcast({
       type: 'SETTINGS_UPDATE',
@@ -1464,7 +1734,7 @@ app.post('/api/whatsapp/send-pdf', async (req, res) => {
   }
 });
 
-// Monthly Fee / Tuition Payment Endpoint
+// Per-Session & Full-Month Tuition Payment + Accurate Financial Ledger Endpoint
 app.post('/api/payment', async (req, res) => {
   try {
     const code = String(req.body.code || '').trim();
@@ -1472,7 +1742,9 @@ app.post('/api/payment', async (req, res) => {
     const subject = canonicalSubject(rawSub) || rawSub;
     const rawMonth = String(req.body.month || 'شهر 11 (نوفمبر)').trim();
     const month = normalizeMonthKeyServer(rawMonth) || rawMonth;
-    const status = String(req.body.status || 'paid').trim(); // 'paid' | 'unpaid'
+    const mode = String(req.body.mode || 'month').trim(); // 'month' | 'session'
+    const sessionNum = parseInt(req.body.sessionNum || '0', 10); // 1..8 when mode === 'session'
+    const action = String(req.body.action || '').trim(); // 'pay' | 'unpay'
     const byUser = String(req.body.byUser || 'مشرف').trim();
     const clientId = String(req.body.clientId || '');
 
@@ -1487,23 +1759,126 @@ app.post('/api/payment', async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'الطالب غير مسجل في هذه المادة' });
     }
     if (!subObj.paidMonths || typeof subObj.paidMonths !== 'object') subObj.paidMonths = {};
-    if (!status || status === 'unpaid') {
-      delete subObj.paidMonths[month];
+
+    const prevRawStatus = subObj.paidMonths[month] || '';
+    const prevParsed = parsePaidSessionsServer(prevRawStatus);
+    const teacherName = cleanTeacher(subObj.teacher || '') || String(subObj.teacher || '').trim();
+    const pricing = resolveSubjectPricingServer(st.grade, teacherName);
+
+    let nextStatus = prevRawStatus || 'unpaid';
+    let ledgerDeltaAmount = 0;
+    let txType = 'income';
+    let paymentModeLabel = '';
+    let effectiveSessionNum = 0;
+
+    if (mode === 'session' && sessionNum >= 1 && sessionNum <= 8) {
+      effectiveSessionNum = sessionNum;
+      const ordLabel = SESSION_ORDINALS_AR[sessionNum - 1] || String(sessionNum);
+      const alreadyPaidThisSession = prevParsed.isMonthPaid || prevParsed.paidSessions.includes(sessionNum);
+      const wantPay = action ? (action === 'pay') : !alreadyPaidThisSession;
+
+      if (wantPay) {
+        if (!alreadyPaidThisSession) {
+          const updatedArr = [...prevParsed.paidSessions, sessionNum];
+          nextStatus = serializePaidSessionsServer(updatedArr);
+          ledgerDeltaAmount = pricing.sessionPrice;
+          txType = 'income';
+          paymentModeLabel = nextStatus === 'paid'
+            ? `تحصيل الحصة ${ordLabel} (اكتمل سداد الـ 8 حصص للشهر)`
+            : `تحصيل الحصة ${ordLabel} (دفع بالحصة)`;
+        } else {
+          nextStatus = prevRawStatus;
+        }
+      } else {
+        // Unpay single session
+        const baseArr = prevParsed.isMonthPaid ? [1, 2, 3, 4, 5, 6, 7, 8] : prevParsed.paidSessions;
+        const updatedArr = baseArr.filter(n => n !== sessionNum);
+        nextStatus = serializePaidSessionsServer(updatedArr);
+        if (alreadyPaidThisSession && !prevParsed.isExempt) {
+          ledgerDeltaAmount = -pricing.sessionPrice;
+          txType = 'refund';
+          paymentModeLabel = `إلغاء سداد الحصة ${ordLabel}`;
+        }
+      }
     } else {
-      subObj.paidMonths[month] = status;
+      // Full month mode (all 8 sessions) or explicit status
+      const requestedStatus = String(req.body.status || (prevParsed.isMonthPaid ? 'unpaid' : 'paid')).trim();
+      if (!requestedStatus || requestedStatus === 'unpaid') {
+        nextStatus = 'unpaid';
+        if (prevParsed.isMonthPaid && !prevParsed.isExempt) {
+          ledgerDeltaAmount = -pricing.monthPrice;
+          txType = 'refund';
+          paymentModeLabel = 'إلغاء سداد الشهر الكامل (8 حصص)';
+        } else if (!prevParsed.isMonthPaid && prevParsed.paidSessions.length > 0) {
+          ledgerDeltaAmount = -(prevParsed.paidSessions.length * pricing.sessionPrice);
+          txType = 'refund';
+          paymentModeLabel = `إلغاء سداد (${prevParsed.paidSessions.length}) حصص فردية`;
+        }
+      } else if (requestedStatus === 'exempt') {
+        nextStatus = 'exempt';
+        paymentModeLabel = 'إعفاء / منحة دراسية للشهر (8 حصص)';
+      } else {
+        nextStatus = 'paid';
+        if (!prevParsed.isMonthPaid) {
+          // Deduct already-paid single sessions in the same month so upgrading to full month never double-charges!
+          const alreadyPaidValue = prevParsed.paidSessions.length * pricing.sessionPrice;
+          ledgerDeltaAmount = Math.max(0, pricing.monthPrice - alreadyPaidValue);
+          txType = 'income';
+          paymentModeLabel = prevParsed.paidSessions.length > 0
+            ? `استكمال اشتراك الشهر الكامل (8 حصص - خُصم ${prevParsed.paidSessions.length} حصة سابقة)`
+            : 'تحصيل اشتراك الشهر الكامل (8 حصص كاملة)';
+        }
+      }
     }
 
-    await dbInstance.setPaymentStatus(code, targetSubKey, month, status);
+    if (!nextStatus || nextStatus === 'unpaid') {
+      delete subObj.paidMonths[month];
+    } else {
+      subObj.paidMonths[month] = nextStatus;
+    }
+
+    await dbInstance.setPaymentStatus(code, targetSubKey, month, nextStatus);
     try { fs.writeFileSync(DB_FILE, JSON.stringify(students, null, 2), 'utf8'); } catch (e) {}
 
     const now = new Date();
     const dateStr = now.toLocaleDateString('ar-EG');
+    const isoDate = now.toISOString().slice(0, 10);
     const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    let receiptEntry = null;
+    if (ledgerDeltaAmount !== 0) {
+      const centerShare = Math.round((ledgerDeltaAmount * pricing.centerPct)) / 100;
+      const teacherShare = Math.round((ledgerDeltaAmount - centerShare) * 100) / 100;
+      const receiptNo = 'ARJ-' + String(Date.now()).slice(-6) + '-' + Math.floor(10 + Math.random() * 89);
+      receiptEntry = {
+        id: 'tx_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
+        receiptNo,
+        txType,
+        paymentMode: mode === 'session' ? 'session' : 'month',
+        studentCode: code,
+        studentName: st.name,
+        grade: normalizeGrade(st.grade),
+        subject: targetSubKey,
+        teacher: teacherName,
+        month,
+        sessionNum: effectiveSessionNum,
+        grossAmount: ledgerDeltaAmount,
+        centerPct: pricing.centerPct,
+        centerShare,
+        teacherShare,
+        collectedBy: byUser,
+        notes: paymentModeLabel,
+        dateStr: isoDate,
+        createdAt: now.toISOString()
+      };
+      await dbInstance.addLedgerEntry(receiptEntry);
+    }
+
     const logItem = {
       id: 'log_' + Date.now(),
       userName: byUser,
-      actionType: status === 'paid' ? 'تحصيل مصروفات شهرية' : 'إلغاء تحصيل مصروفات',
-      details: `${status === 'paid' ? 'تسديد اشتراك' : 'تعيين غير مسدد لـ'} مادة ${targetSubKey} (${month}) للطالب "${st.name}" (#${code})`,
+      actionType: txType === 'refund' ? 'استرداد / إلغاء تحصيل' : 'تحصيل مصروفات دراسية',
+      details: `${paymentModeLabel || 'تحديث حالة السداد'} — مادة ${targetSubKey} (${teacherName} - ${month}) للطالب "${st.name}" (#${code})${ledgerDeltaAmount ? ` بمبلغ ${ledgerDeltaAmount} ج.م` : ''}`,
       studentCode: code,
       studentName: st.name,
       dateStr,
@@ -1519,8 +1894,8 @@ app.post('/api/payment', async (req, res) => {
     broadcast({
       type: 'DATA_UPDATE',
       action: 'update_student',
-      payload: { student: st },
-      data: { student: st },
+      payload: { student: st, receipt: receiptEntry },
+      data: { student: st, receipt: receiptEntry },
       byUser,
       clientId,
       timestamp: Date.now(),
@@ -1528,7 +1903,249 @@ app.post('/api/payment', async (req, res) => {
       sound: false
     });
 
-    res.json({ status: 'success', code, subject: targetSubKey, month, paymentStatus: status });
+    res.json({
+      status: 'success',
+      code,
+      subject: targetSubKey,
+      month,
+      paymentStatus: nextStatus,
+      parsed: parsePaidSessionsServer(nextStatus),
+      pricing,
+      receipt: receiptEntry,
+      student: st
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Accounting & Teacher Commission ERP Endpoints
+app.get('/api/accounting/summary', async (req, res) => {
+  try {
+    const rawFilterMonth = String(req.query.month || '').trim();
+    const filterMonth = (rawFilterMonth && rawFilterMonth !== 'ALL')
+      ? (normalizeMonthKeyServer(rawFilterMonth) || rawFilterMonth)
+      : rawFilterMonth;
+    const allEntries = await dbInstance.getLedgerEntries(5000);
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    const entries = filterMonth && filterMonth !== 'ALL'
+      ? allEntries.filter(e => !e.month || e.month === filterMonth || e.txType === 'expense')
+      : allEntries;
+
+    let grossCollected = 0;
+    let totalCenterShare = 0;
+    let totalTeacherShare = 0;
+    let totalExpenses = 0;
+    let todayCollected = 0;
+
+    const teacherSummaryMap = {};
+    const supervisorSummaryMap = {};
+
+    entries.forEach(e => {
+      const amt = Number(e.grossAmount || 0);
+      const cShare = Number(e.centerShare || 0);
+      const tShare = Number(e.teacherShare || 0);
+      const isToday = String(e.dateStr || '').slice(0, 10) === todayIso || String(e.createdAt || '').slice(0, 10) === todayIso;
+
+      if (e.txType === 'expense') {
+        if (!filterMonth || filterMonth === 'ALL' || !e.month || e.month === filterMonth) {
+          totalExpenses += Math.abs(amt);
+        }
+        return;
+      }
+
+      grossCollected += amt;
+      totalCenterShare += cShare;
+      totalTeacherShare += tShare;
+      if (isToday) todayCollected += amt;
+
+      const tKey = e.teacher || 'غير محدد';
+      if (!teacherSummaryMap[tKey]) {
+        const rule = resolveSubjectPricingServer('ث1', tKey);
+        teacherSummaryMap[tKey] = {
+          teacher: tKey,
+          subjects: new Set(),
+          monthPaymentsCount: 0,
+          sessionPaymentsCount: 0,
+          grossAmount: 0,
+          centerPct: rule.centerPct,
+          centerShare: 0,
+          teacherShare: 0
+        };
+      }
+      const ts = teacherSummaryMap[tKey];
+      if (e.subject) ts.subjects.add(e.subject);
+      if (e.paymentMode === 'month' && amt > 0) ts.monthPaymentsCount++;
+      if (e.paymentMode === 'session' && amt > 0) ts.sessionPaymentsCount++;
+      ts.grossAmount = Math.round((ts.grossAmount + amt) * 100) / 100;
+      ts.centerShare = Math.round((ts.centerShare + cShare) * 100) / 100;
+      ts.teacherShare = Math.round((ts.teacherShare + tShare) * 100) / 100;
+
+      const supKey = e.collectedBy || 'مشرف';
+      if (!supervisorSummaryMap[supKey]) {
+        supervisorSummaryMap[supKey] = {
+          supervisor: supKey,
+          todayAmount: 0,
+          totalAmount: 0,
+          txCount: 0
+        };
+      }
+      supervisorSummaryMap[supKey].totalAmount = Math.round((supervisorSummaryMap[supKey].totalAmount + amt) * 100) / 100;
+      if (isToday) supervisorSummaryMap[supKey].todayAmount = Math.round((supervisorSummaryMap[supKey].todayAmount + amt) * 100) / 100;
+      if (amt > 0) supervisorSummaryMap[supKey].txCount++;
+    });
+
+    // Also evaluate live enrollment-based accrued status from students array when ledger has historical paidMonths
+    const liveTeachersEnrollmentStats = {};
+    const checkMonth = filterMonth && filterMonth !== 'ALL' ? filterMonth : 'شهر 11 (نوفمبر)';
+    students.forEach(st => {
+      if (!st || !st.academicSubjects) return;
+      for (const [subName, subObj] of Object.entries(st.academicSubjects)) {
+        if (!subObj || !subObj.teacher) continue;
+        const tName = cleanTeacher(subObj.teacher) || subObj.teacher;
+        if (!liveTeachersEnrollmentStats[tName]) {
+          const rule = resolveSubjectPricingServer(st.grade, tName);
+          liveTeachersEnrollmentStats[tName] = {
+            teacher: tName,
+            subjects: new Set(),
+            enrolledCount: 0,
+            monthPaidStudents: 0,
+            sessionPaidStudents: 0,
+            unpaidStudents: 0,
+            estimatedGross: 0,
+            centerPct: rule.centerPct,
+            estimatedCenterShare: 0,
+            estimatedTeacherShare: 0
+          };
+        }
+        const item = liveTeachersEnrollmentStats[tName];
+        item.subjects.add(subName);
+        item.enrolledCount++;
+        const pr = resolveSubjectPricingServer(st.grade, tName);
+        const pState = parsePaidSessionsServer(subObj.paidMonths && subObj.paidMonths[checkMonth]);
+        if (pState.isExempt) {
+          // Scholarship / exempt: 0 revenue
+        } else if (pState.isMonthPaid) {
+          item.monthPaidStudents++;
+          item.estimatedGross += pr.monthPrice;
+          const cs = Math.round(pr.monthPrice * pr.centerPct) / 100;
+          item.estimatedCenterShare += cs;
+          item.estimatedTeacherShare += (pr.monthPrice - cs);
+        } else if (pState.paidSessions.length > 0) {
+          item.sessionPaidStudents++;
+          const rev = pState.paidSessions.length * pr.sessionPrice;
+          item.estimatedGross += rev;
+          const cs = Math.round(rev * pr.centerPct) / 100;
+          item.estimatedCenterShare += cs;
+          item.estimatedTeacherShare += (rev - cs);
+        } else {
+          item.unpaidStudents++;
+        }
+      }
+    });
+
+    const teachersLedger = Object.values(teacherSummaryMap).map(t => ({
+      ...t,
+      subjects: Array.from(t.subjects)
+    })).sort((a, b) => b.grossAmount - a.grossAmount);
+
+    const teachersEnrollmentSheet = Object.values(liveTeachersEnrollmentStats).map(t => ({
+      ...t,
+      subjects: Array.from(t.subjects),
+      estimatedGross: Math.round(t.estimatedGross * 100) / 100,
+      estimatedCenterShare: Math.round(t.estimatedCenterShare * 100) / 100,
+      estimatedTeacherShare: Math.round(t.estimatedTeacherShare * 100) / 100
+    })).sort((a, b) => b.enrolledCount - a.enrolledCount);
+
+    res.json({
+      status: 'success',
+      pricingRules,
+      totals: {
+        grossCollected: Math.round(grossCollected * 100) / 100,
+        todayCollected: Math.round(todayCollected * 100) / 100,
+        totalCenterShare: Math.round(totalCenterShare * 100) / 100,
+        totalTeacherShare: Math.round(totalTeacherShare * 100) / 100,
+        totalExpenses: Math.round(totalExpenses * 100) / 100,
+        netCenterProfit: Math.round((totalCenterShare - totalExpenses) * 100) / 100
+      },
+      teachersLedger,
+      teachersEnrollmentSheet,
+      supervisorsHandover: Object.values(supervisorSummaryMap).sort((a, b) => b.todayAmount - a.todayAmount),
+      recentEntries: entries.slice(0, 250)
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.post('/api/accounting/expense', async (req, res) => {
+  try {
+    const amount = Math.abs(Number(req.body.amount || 0));
+    const notes = String(req.body.notes || 'مصروفات تشغيل السنتر').trim();
+    const rawMonth = String(req.body.month || 'شهر 11 (نوفمبر)').trim();
+    const month = normalizeMonthKeyServer(rawMonth) || rawMonth;
+    const byUser = String(req.body.byUser || 'الإدارة').trim();
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ status: 'error', message: 'يرجى إدخال قيمة المصروف بشكل صحيح' });
+    }
+    const now = new Date();
+    const entry = {
+      id: 'exp_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+      receiptNo: 'EXP-' + String(Date.now()).slice(-6),
+      txType: 'expense',
+      paymentMode: 'expense',
+      studentCode: '',
+      studentName: '',
+      grade: '',
+      subject: '',
+      teacher: '',
+      month,
+      sessionNum: 0,
+      grossAmount: amount,
+      centerPct: 100,
+      centerShare: amount,
+      teacherShare: 0,
+      collectedBy: byUser,
+      notes,
+      dateStr: now.toISOString().slice(0, 10),
+      createdAt: now.toISOString()
+    };
+    await dbInstance.addLedgerEntry(entry);
+    res.json({ status: 'success', entry });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.delete('/api/accounting/ledger/:id', async (req, res) => {
+  try {
+    await dbInstance.deleteLedgerEntry(req.params.id);
+    res.json({ status: 'success' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// Active 2-Hour Class Session Timers & Auto-Absent Endpoints
+app.get('/api/sessions/timers', (req, res) => {
+  res.json({
+    status: 'success',
+    autoAbsentEnabled: pricingRules.autoAbsentEnabled !== false,
+    autoAbsentMinutes: Number(pricingRules.autoAbsentMinutes) || 120,
+    timers: getActiveTimersListServer()
+  });
+});
+
+app.post('/api/sessions/finalize-absent', async (req, res) => {
+  try {
+    const key = String(req.body.key || '').trim();
+    const byUser = String(req.body.byUser || 'مشرف').trim();
+    if (!key || !activeSessionTimers[key]) {
+      return res.status(404).json({ status: 'error', message: 'عداد الحصة غير موجود أو تم إغلاقه بالفعل' });
+    }
+    const out = await runAutoAbsentSweep(key, `${byUser} (إغلاق الحصة ورصد الغياب)`);
+    res.json({ status: 'success', ...out });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }
@@ -1766,6 +2383,15 @@ async function startServer() {
           token: String(savedSettings.waGateway.token || '')
         };
       }
+      if (savedSettings.pricingRules && typeof savedSettings.pricingRules === 'object') {
+        pricingRules = Object.assign({}, DEFAULT_PRICING_RULES, savedSettings.pricingRules, {
+          gradePrices: Object.assign({}, DEFAULT_PRICING_RULES.gradePrices, savedSettings.pricingRules.gradePrices || {}),
+          teacherRules: savedSettings.pricingRules.teacherRules || {}
+        });
+      }
+      if (savedSettings.activeSessionTimers && typeof savedSettings.activeSessionTimers === 'object') {
+        activeSessionTimers = savedSettings.activeSessionTimers;
+      }
     }
   } catch (e) {
     console.warn('[Settings] Load error:', e.message);
@@ -1793,6 +2419,11 @@ async function startServer() {
       console.error('[DB/PG] Startup load/seed error:', err.message);
     }
   }
+
+  // Run background 2-hour Auto-Absent sweep every 30 seconds
+  setInterval(() => {
+    runAutoAbsentSweep().catch(err => console.warn('[AutoAbsent] Sweep error:', err.message));
+  }, 30000);
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`====================================================`);

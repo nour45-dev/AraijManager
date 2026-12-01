@@ -188,11 +188,25 @@
         return;
       }
 
+      const ORDINALS_AR = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة'];
+      function parsePortalPay(raw) {
+        const s = String(raw || '').trim();
+        if (s === 'paid') return { isMonthPaid: true, isExempt: false, paidSessions: [1,2,3,4,5,6,7,8] };
+        if (s === 'exempt') return { isMonthPaid: true, isExempt: true, paidSessions: [1,2,3,4,5,6,7,8] };
+        if (s.startsWith('sessions:')) {
+          const arr = s.slice(9).split(',').map(x => parseInt(x.trim(), 10)).filter(n => !isNaN(n) && n >= 1 && n <= 8);
+          const uniq = [...new Set(arr)].sort((a, b) => a - b);
+          return { isMonthPaid: uniq.length >= 8, isExempt: false, paidSessions: uniq };
+        }
+        return { isMonthPaid: false, isExempt: false, paidSessions: [] };
+      }
+
       subjects.forEach(([subName, subObj]) => {
         const months = subObj.months || {};
         const arr = Array.isArray(months[selectedMonth]) ? months[selectedMonth] : (Array.isArray(subObj.sessions) ? subObj.sessions : []);
         const sessions = Array.from({ length: 8 }, (_, idx) => (arr[idx] ? String(arr[idx]).trim() : ''));
-        const isPaid = subObj.paidMonths && subObj.paidMonths[selectedMonth] === 'paid';
+        const pInfo = parsePortalPay(subObj.paidMonths && subObj.paidMonths[selectedMonth]);
+        const isPaid = pInfo.isMonthPaid;
         if (isPaid) paidCount++;
 
         let subPresent = 0;
@@ -201,6 +215,7 @@
         let subMax = 0;
 
         const cellsHtml = sessions.map((val, idx) => {
+          const sessPaid = pInfo.isMonthPaid || pInfo.paidSessions.includes(idx + 1);
           let badgeClass = 'bg-slate-50 border-slate-200 text-slate-400';
           let label = '—';
           if (val && val !== '_' && val !== '-') {
@@ -229,16 +244,25 @@
             }
           }
           return `
-            <div class="rounded-xl border p-2 text-center ${badgeClass}">
-              <div class="text-[10px] opacity-75 font-bold">حصة ${idx + 1}</div>
+            <div class="rounded-xl border p-2 text-center relative ${badgeClass}">
+              <div class="text-[10px] opacity-75 font-bold flex items-center justify-center gap-1">
+                <span>حصة ${idx + 1}</span>
+                ${sessPaid ? '<span class="text-[9px] text-emerald-600 font-black" title="حصة مسددة">💳</span>' : ''}
+              </div>
               <div class="text-xs font-black mt-0.5">${label}</div>
             </div>
           `;
         }).join('');
 
-        const payBadge = isPaid
-          ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-black">💰 خالص الشهر ✓</span>'
-          : '<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">⏳ لم يُسدد بعد</span>';
+        let payBadge = '<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">⏳ لم يُسدد بعد</span>';
+        if (pInfo.isExempt) {
+          payBadge = '<span class="px-2.5 py-1 rounded-lg bg-indigo-100 border border-indigo-300 text-indigo-800 text-[11px] font-black">🎓 إعفاء / منحة</span>';
+        } else if (pInfo.isMonthPaid) {
+          payBadge = '<span class="px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-black">💳 خالص الشهر (8 حصص ✓)</span>';
+        } else if (pInfo.paidSessions.length > 0) {
+          const ordTxt = pInfo.paidSessions.map(n => ORDINALS_AR[n - 1]).join('، ');
+          payBadge = `<span class="px-2.5 py-1 rounded-lg bg-sky-100 border border-sky-300 text-sky-900 text-[10.5px] font-black">🎟️ دفع حصة: ${ordTxt} (${pInfo.paidSessions.length}/8)</span>`;
+        }
 
         const card = document.createElement('div');
         card.className = 'bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition print-card';

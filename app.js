@@ -1062,8 +1062,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // Instant fetch from Railway Central Server on startup (< 300ms)
   try { fetchLatestStudentsFromCentralServer(false); } catch (e) {}
 
-  // Master real-time sync is powered directly by Railway WebSockets and Central Server
-  // Manual pull from Google Sheets is available on-demand via the UI button
+  // Restore last active tab seamlessly after reload (without resetting to dashboard)
+  try {
+    const savedTab = sessionStorage.getItem('araij_active_tab');
+    if (savedTab && savedTab !== 'dashboard') {
+      switchTab(savedTab, false, true);
+    } else if (typeof renderDashboardSmartWidgets === 'function') {
+      renderDashboardSmartWidgets();
+    }
+  } catch (e) {}
+
+  // Live 1-second ticker for active 2-hour session auto-absent countdowns
+  setInterval(() => {
+    try { if (typeof tickActiveSessionCountdowns === 'function') tickActiveSessionCountdowns(); } catch (e) {}
+  }, 1000);
 });
 
 
@@ -1087,6 +1099,7 @@ let isNavigatingHistory = false;
 
 function canAppGoBack() {
   const modals = [
+    'studentPaymentModal', 'qrScannerModal', 'qrIdCardModal',
     'studentDetailModal', 'editStudentModal', 'parentReportModal',
     'collectiveReportModal', 'bulkWhatsAppModal', 'bulkSessionModal',
     'sessionGradeModal', 'addUserModal', 'newMonthModal',
@@ -1161,6 +1174,9 @@ function appGoBack(fromPopState = false) {
     }
 
     const otherModals = [
+      { id: 'studentPaymentModal', fn: closeStudentPaymentModal },
+      { id: 'qrScannerModal', fn: closeQrScannerModal },
+      { id: 'qrIdCardModal', fn: closeStudentQrCardModal },
       { id: 'collectiveReportModal', fn: closeCollectiveReportModal },
       { id: 'bulkWhatsAppModal', fn: closeBulkWhatsAppModal },
       { id: 'bulkSessionModal', fn: closeBulkSessionModal },
@@ -1234,15 +1250,19 @@ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App
   } catch(e) {}
 }
 
-function switchTab(tabId, pushToHistory = true) {
-  if (tabId === 'users_mgmt') {
-    const isMasterAdmin = currentUser && (
-      (currentUser.name && (currentUser.name.includes('وفاء') || currentUser.name.includes('wafa'))) || 
-      (currentUser.phone && (currentUser.phone.includes('01040581954') || currentUser.phone.includes('01002169889'))) || 
-      (currentUser.role && (currentUser.role.includes('أدمن') || currentUser.role.includes('admin')))
-    );
-    if (!isMasterAdmin) {
-      showToast('⚠️ تنبيه: قسم إدارة المستخدمين وسجل الرقابة مخصص للمدير العام فقط.');
+function isMasterAdminUser() {
+  return Boolean(window.IS_DEMO_MODE || (currentUser && (
+    (currentUser.name && (currentUser.name.includes('وفاء') || currentUser.name.toLowerCase().includes('wafa'))) ||
+    (currentUser.phone && (currentUser.phone.includes('01040581954') || currentUser.phone.includes('01002169889'))) ||
+    (currentUser.role && (currentUser.role.includes('أدمن') || currentUser.role.toLowerCase().includes('admin')))
+  )));
+}
+window.isMasterAdminUser = isMasterAdminUser;
+
+function switchTab(tabId, pushToHistory = true, skipScroll = false) {
+  if (tabId === 'users_mgmt' || tabId === 'accounting') {
+    if (!isMasterAdminUser()) {
+      showToast('⚠️ تنبيه: هذا القسم مخصص للمدير العام (الأدمن) فقط.');
       return;
     }
   }
@@ -1251,8 +1271,9 @@ function switchTab(tabId, pushToHistory = true) {
     pushNavigation({ type: 'tab', tabId: currentActiveTab });
   }
   currentActiveTab = tabId;
+  try { sessionStorage.setItem('araij_active_tab', tabId); } catch (e) {}
 
-  const allTabs = ['dashboard', 'students', 'attendance_matrix', 'register', 'analytics', 'pdf_reports', 'users_mgmt'];
+  const allTabs = ['dashboard', 'students', 'attendance_matrix', 'register', 'analytics', 'pdf_reports', 'accounting', 'users_mgmt'];
   allTabs.forEach(t => {
     const sec = document.getElementById(`tabContent_${t}`);
     const navBtn = document.getElementById(`nav_${t}`);
@@ -1297,17 +1318,22 @@ function switchTab(tabId, pushToHistory = true) {
       applyFilters();
     } else if (tabId === 'analytics') {
       renderAnalyticsDashboard();
+    } else if (tabId === 'accounting') {
+      if (typeof loadAndRenderAccountingDashboard === 'function') loadAndRenderAccountingDashboard();
     } else if (tabId === 'dashboard') {
       updateKPIStats();
       if (typeof updateDashboardAnalyticsMini === 'function') {
         updateDashboardAnalyticsMini();
+      }
+      if (typeof renderDashboardSmartWidgets === 'function') {
+        renderDashboardSmartWidgets();
       }
     }
   } catch (err) {
     console.warn('Error on tab switch:', err);
   }
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   updateBackButtonUI();
   try { initIcons(); } catch (e) {}
 }
@@ -1380,6 +1406,7 @@ function checkAuth() {
 
   if (window.IS_DEMO_MODE) {
     currentUser = { name: 'مدير السنتر (نسخة تجريبية)', phone: '01000000000', role: 'المدير العام (أدمن)' };
+    document.documentElement.classList.add('araij-authed');
     if (loginScreen) {
       loginScreen.style.setProperty('display', 'none', 'important');
       loginScreen.classList.add('hidden');
@@ -1404,6 +1431,7 @@ function checkAuth() {
     try {
       currentUser = JSON.parse(session);
       if (currentUser && currentUser.name) {
+        document.documentElement.classList.add('araij-authed');
         if (loginScreen) {
           loginScreen.style.setProperty('display', 'none', 'important');
           loginScreen.classList.add('hidden');
@@ -1423,6 +1451,7 @@ function checkAuth() {
     } catch (e) {}
   }
 
+  document.documentElement.classList.remove('araij-authed');
   if (loginScreen) {
     loginScreen.style.removeProperty('display');
     loginScreen.style.display = 'flex';
@@ -1435,16 +1464,33 @@ function checkAuth() {
 }
 
 function applyRolePermissions() {
-  const isMasterAdmin = currentUser && (
-    (currentUser.name && (currentUser.name.includes('وفاء') || currentUser.name.includes('wafa'))) || 
-    (currentUser.phone && (currentUser.phone.includes('01040581954') || currentUser.phone.includes('01002169889'))) || 
-    (currentUser.role && (currentUser.role.includes('أدمن') || currentUser.role.includes('admin')))
-  );
+  const isMasterAdmin = isMasterAdminUser();
 
   const usersNavBtn = document.getElementById('nav_users_mgmt');
   const mobUsersBtn = document.getElementById('mob_nav_users_mgmt');
+  const accNavBtn = document.getElementById('nav_accounting');
+  const mobAccBtn = document.getElementById('mob_nav_accounting');
   const pullSheetsBtn = document.getElementById('navPullSheetsBtn');
   const sheetsStatusBtn = document.getElementById('sheetsStatusBadgeText')?.parentElement;
+
+  if (accNavBtn) {
+    if (isMasterAdmin) {
+      accNavBtn.classList.remove('hidden');
+      accNavBtn.style.display = '';
+    } else {
+      accNavBtn.classList.add('hidden');
+      accNavBtn.style.display = 'none';
+    }
+  }
+  if (mobAccBtn) {
+    if (isMasterAdmin) {
+      mobAccBtn.classList.remove('hidden');
+      mobAccBtn.style.display = 'flex';
+    } else {
+      mobAccBtn.classList.add('hidden');
+      mobAccBtn.style.display = 'none';
+    }
+  }
 
   if (usersNavBtn) {
     if (isMasterAdmin) {
@@ -1506,6 +1552,7 @@ async function sha256HexClient(str) {
 function finalizeAuthenticatedSession(userObj, authToken) {
   currentUser = { name: userObj.name, phone: userObj.phone, role: userObj.role };
   window.currentUser = currentUser;
+  document.documentElement.classList.add('araij-authed');
   try {
     localStorage.setItem('araij_session', JSON.stringify(currentUser));
     if (authToken) localStorage.setItem('araij_auth_token', authToken);
@@ -1744,10 +1791,13 @@ function handleLogout() {
     return;
   }
   try { localStorage.removeItem('araij_session'); } catch (e) {}
+  try { sessionStorage.removeItem('araij_active_tab'); } catch (e) {}
+  document.documentElement.classList.remove('araij-authed');
   currentUser = null;
   const loginScreen = document.getElementById('loginScreen');
   const appContainer = document.getElementById('appContainer');
 
+  document.documentElement.classList.remove('araij-authed');
   if (loginScreen) {
     loginScreen.style.removeProperty('display');
     loginScreen.style.display = 'flex';
@@ -1902,6 +1952,13 @@ function applyIncomingCenterSettings(settings) {
   window.CENTER_SETTINGS.waGatewayEnabled = Boolean(settings.waGatewayEnabled);
   window.CENTER_SETTINGS.waGatewayProvider = settings.waGatewayProvider || 'none';
   window.CENTER_SETTINGS.waInstanceId = settings.waInstanceId || '';
+  if (settings.pricingRules && typeof settings.pricingRules === 'object') {
+    window.PRICING_RULES = settings.pricingRules;
+  }
+  if (Array.isArray(settings.activeSessionTimers)) {
+    window.ACTIVE_SESSION_TIMERS = settings.activeSessionTimers;
+    try { if (typeof renderDashboardSmartWidgets === 'function') renderDashboardSmartWidgets(); } catch (e) {}
+  }
 
   const provEl = document.getElementById('settingWaProvider');
   const instEl = document.getElementById('settingWaInstanceId');
@@ -2987,11 +3044,9 @@ function renderAttendanceMatrix() {
   tbody.innerHTML = students.map((st, idx) => {
     const subData = getEnrolledSubjectData(st.academicSubjects, subject) || (st.academicSubjects && st.academicSubjects[subject]) || {};
     const sessions = getStudentSubjectMonthSessions(st, subject, currentActiveMonth);
-    const isPaidMonth = Boolean(subData.paidMonths && subData.paidMonths[currentActiveMonth] === 'paid');
-    const payBtnCls = isPaidMonth
-      ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300'
-      : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300';
-    const payBtnTxt = isPaidMonth ? '💰 خالص ✓' : '⏳ لم يُسدد';
+    const pInfo = parseStudentPaymentStatus(subData.paidMonths && subData.paidMonths[currentActiveMonth]);
+    const payBtnCls = pInfo.badgeCls;
+    const payBtnTxt = pInfo.shortLabel;
 
     return `
       <tr class="hover:bg-slate-50 transition-colors">
@@ -3007,6 +3062,7 @@ function renderAttendanceMatrix() {
           const isPresent = val === '✓' || val === 'حاضر' || val === 'حضر';
           const isAbsent = val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب';
           const isScore = val.includes('/') || (!isNaN(parseFloat(val)) && val !== '');
+          const isSessPaid = pInfo.isMonthPaid || pInfo.paidSessions.includes(sIdx + 1);
 
           const btnClass = isPresent ? 'bg-emerald-500 text-white font-bold shadow-sm' :
                            isAbsent ? 'bg-rose-500 text-white font-bold shadow-sm' :
@@ -3015,14 +3071,15 @@ function renderAttendanceMatrix() {
 
           return `
             <td class="p-1.5 text-center">
-              <button onclick="openSessionEditor('${st.code}', '${subject}', ${sIdx}, '${val}', '${currentActiveMonth}')" class="w-10 h-8 rounded-lg text-xs font-mono transition-all transform active:scale-90 flex items-center justify-center mx-auto ${btnClass}" title="انقر لتسجيل الحضور أو كتابة الدرجة (${currentActiveMonth})">
+              <button onclick="openSessionEditor('${st.code}', '${subject}', ${sIdx}, '${val}', '${currentActiveMonth}')" class="relative w-10 h-8 rounded-lg text-xs font-mono transition-all transform active:scale-90 flex items-center justify-center mx-auto ${btnClass}" title="انقر لتسجيل الحضور أو الدرجة${isSessPaid ? ' • هذه الحصة مدفوعة ✓' : ''}">
                 ${val || '-'}
+                ${isSessPaid ? '<span class="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" title="حصة مدفوعة"></span>' : ''}
               </button>
             </td>
           `;
         }).join('')}
         <td class="p-1.5 text-center">
-          <button type="button" onclick="toggleStudentMonthPayment('${st.code}', '${subject}', '${currentActiveMonth}', false)" class="px-2 py-1 rounded-lg border text-[10px] font-extrabold whitespace-nowrap transition-all active:scale-95 ${payBtnCls}" title="انقر لتبديل حالة سداد مصروفات (${currentActiveMonth})">
+          <button type="button" onclick="openStudentPaymentModal('${st.code}', '${subject}', '${currentActiveMonth}')" class="px-2 py-1 rounded-lg border text-[10px] font-extrabold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${payBtnCls}" title="انقر لتحصيل الحصة أو الشهر (8 حصص)">
             ${payBtnTxt}
           </button>
         </td>
@@ -3128,9 +3185,10 @@ function openStudentDetailModal(code, pushToHistory = true) {
                 <span class="text-[11px] text-slate-400">المدرس: ${cleanTeacherName(sub.teacher, subName)}</span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="toggleStudentMonthPayment('${student.code}', '${subName}', '${activeDetailMonth}', true)" class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition ${sub.paidMonths && sub.paidMonths[activeDetailMonth] === 'paid' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-50 text-amber-800 border-amber-300'}">
-                  ${sub.paidMonths && sub.paidMonths[activeDetailMonth] === 'paid' ? '💰 خالص الشهر ✓' : '⏳ تسجيل السداد'}
-                </button>
+                ${(() => {
+                  const pDet = parseStudentPaymentStatus(sub.paidMonths && sub.paidMonths[activeDetailMonth]);
+                  return `<button type="button" onclick="openStudentPaymentModal('${student.code}', '${subName}', '${activeDetailMonth}')" class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition cursor-pointer ${pDet.badgeCls}">${pDet.detailLabel}</button>`;
+                })()}
                 <span class="text-[10px] text-emerald-400 font-bold">${activeDetailMonth} 👆</span>
               </div>
             </div>
@@ -4525,6 +4583,11 @@ function initLiveRailwaySync() {
           handleIncomingLiveUpdate(msg);
         } else if (msg.type === 'SETTINGS_UPDATE' && msg.settings) {
           applyIncomingCenterSettings(msg.settings);
+        } else if (msg.type === 'SESSION_TIMERS_UPDATE' && Array.isArray(msg.timers)) {
+          window.ACTIVE_SESSION_TIMERS = msg.timers;
+          if (msg.autoAbsentMinutes && window.PRICING_RULES) window.PRICING_RULES.autoAbsentMinutes = msg.autoAbsentMinutes;
+          try { if (typeof renderDashboardSmartWidgets === 'function') renderDashboardSmartWidgets(); } catch (e) {}
+          try { if (typeof updateQrScannerPriceHint === 'function') updateQrScannerPriceHint(); } catch (e) {}
         } else if (msg.type === 'USERS_UPDATE') {
           renderUsersList(true);
         }
@@ -6033,7 +6096,8 @@ function computeComprehensiveStudentReportData(student, monthScope) {
     const rankInfo = computeStudentSubjectRankInGrade(student, subName, teacher, scope);
 
     const checkMonthForPay = scope === 'ALL_MONTHS' ? (currentActiveMonth || 'شهر 11 (نوفمبر)') : scope;
-    const isPaid = Boolean(subObj.paidMonths && subObj.paidMonths[checkMonthForPay] === 'paid');
+    const payInfo = parseStudentPaymentStatus(subObj.paidMonths && subObj.paidMonths[checkMonthForPay]);
+    const isPaid = payInfo.isMonthPaid;
     if (isPaid) paidCount++;
 
     grandScore += stats.subScore;
@@ -6079,7 +6143,8 @@ function computeComprehensiveStudentReportData(student, monthScope) {
       isPaid,
       checkMonthForPay,
       evalLabel,
-      badgeStyle
+      badgeStyle,
+      payInfo
     };
   });
 
@@ -6232,9 +6297,14 @@ function refreshActiveStudentReportModal() {
           ? `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-weight:900; font-size:10.5px;">${row.rankInfo.rank === 1 ? '🥇 الأول' : row.rankInfo.rank === 2 ? '🥈 الثاني' : row.rankInfo.rank === 3 ? '🥉 الثالث' : '#' + row.rankInfo.rank} <span style="font-weight:700;font-size:9.5px;">من ${row.rankInfo.totalPeers}</span></span>`
           : `<span style="color:#94a3b8;font-size:10px;">—</span>`;
 
-        const payHtml = row.isPaid
-          ? `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#dcfce7; color:#166534; border:1px solid #86efac; font-weight:800; font-size:10px;">💰 خالص ✓</span>`
-          : `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#fffbeb; color:#92400e; border:1px solid #fde68a; font-weight:700; font-size:10px;">⏳ غير مسدد</span>`;
+        let payHtml = `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#fffbeb; color:#92400e; border:1px solid #fde68a; font-weight:700; font-size:10px;">⏳ غير مسدد</span>`;
+        if (row.payInfo && row.payInfo.isExempt) {
+          payHtml = `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#e0e7ff; color:#3730a3; border:1px solid #a5b4fc; font-weight:800; font-size:10px;">🎓 إعفاء</span>`;
+        } else if (row.isPaid) {
+          payHtml = `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#dcfce7; color:#166534; border:1px solid #86efac; font-weight:800; font-size:10px;">💳 خالص 8 حصص ✓</span>`;
+        } else if (row.payInfo && row.payInfo.paidSessions.length > 0) {
+          payHtml = `<span style="display:inline-block; padding:2px 7px; border-radius:8px; background:#e0f2fe; color:#075985; border:1px solid #7dd3fc; font-weight:800; font-size:9.5px;">🎟️ ${row.payInfo.reportLabel}</span>`;
+        }
 
         return `
           <tr style="border-bottom: 1px solid #e2e8f0;">
@@ -6393,7 +6463,8 @@ function buildWhatsAppReportMessage(student, recipientType = 'parent', customOpt
         text += `   ▫️ *الترتيب بالمرحلة:* ${rTitle} من ${row.rankInfo.totalPeers} طالب\n`;
       }
       if (showPay) {
-        text += `   ▫️ *مصروفات الشهر:* ${row.isPaid ? '💰 خالص ✓' : '⏳ غير مسدد'}\n`;
+        const payTxt = row.payInfo ? row.payInfo.whatsappLabel : (row.isPaid ? '💳 خالص الشهر (8 حصص ✓)' : '⏳ غير مسدد');
+        text += `   ▫️ *مصروفات الشهر:* ${payTxt}\n`;
       }
       text += `\n`;
     });
@@ -9905,8 +9976,13 @@ function renderAnalyticsLeaderboard() {
           </div>
         </div>
 
-        <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+        <div class="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
           ${badgeHtml}
+          ${_currentAnalyticsLeaderboardTab !== 'followup' ? `
+            <button type="button" onclick="printStudentExcellenceCertificate('${st.code}', ${idx + 1})" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all shadow active:scale-95 flex items-center gap-1 cursor-pointer" title="طباعة / حفظ شهادة تقدير وتفوق رسمية PDF">
+              <span>🏆 شهادة تفوق</span>
+            </button>
+          ` : ''}
           <button type="button" onclick="sendHonorWhatsApp('${st.code}', '${_currentAnalyticsLeaderboardTab}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow active:scale-95 flex items-center gap-1.5 ${actionBtnClass}" title="مراسلة ولي الأمر مباشرة عبر واتساب">
             <span>${actionBtnLabel}</span>
           </button>
@@ -10230,13 +10306,123 @@ function printAnalyticsReport() {
 window.printAnalyticsReport = printAnalyticsReport;
 
 // ====================================================
-// 19. MONTHLY TUITION TRACKING, STUDENT QR CARD & LIVE QR SCANNER
+// 19. PER-SESSION (1..8) & FULL-MONTH (8 SESSIONS) TUITION, QR SCANNER & RECEIPTS
 // ====================================================
 
-async function toggleStudentMonthPayment(code, subject, month, reopenDetail = false, refreshQrFeedback = false) {
+const SESSION_ORDINALS_CLIENT = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة'];
+
+window.PRICING_RULES = window.PRICING_RULES || {
+  defaultSessionPrice: 50,
+  defaultMonthPrice: 300,
+  defaultCenterPct: 25,
+  autoAbsentEnabled: true,
+  autoAbsentMinutes: 120,
+  gradePrices: {
+    'ث1': { sessionPrice: 50, monthPrice: 300 },
+    'ث2': { sessionPrice: 55, monthPrice: 320 },
+    'ث3': { sessionPrice: 65, monthPrice: 400 }
+  },
+  teacherRules: {}
+};
+window.ACTIVE_SESSION_TIMERS = window.ACTIVE_SESSION_TIMERS || [];
+let _lastPaymentReceipt = null;
+let _demoLedgerEntries = [];
+
+function parseStudentPaymentStatus(rawStatus) {
+  const s = String(rawStatus || '').trim();
+  if (s === 'paid') {
+    return {
+      raw: 'paid',
+      isMonthPaid: true,
+      isExempt: false,
+      paidSessions: [1, 2, 3, 4, 5, 6, 7, 8],
+      shortLabel: '💳 خالص 8ح ✓',
+      detailLabel: '💳 خالص الشهر (الـ 8 حصص مدفوعة ✓)',
+      reportLabel: 'خالص 8 حصص ✓',
+      whatsappLabel: '💳 خالص الشهر بالكامل (الـ 8 حصص مدفوعة ✓)',
+      badgeCls: 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300'
+    };
+  }
+  if (s === 'exempt') {
+    return {
+      raw: 'exempt',
+      isMonthPaid: true,
+      isExempt: true,
+      paidSessions: [1, 2, 3, 4, 5, 6, 7, 8],
+      shortLabel: '🎓 إعفاء ✓',
+      detailLabel: '🎓 إعفاء / منحة (8 حصص)',
+      reportLabel: 'إعفاء / منحة',
+      whatsappLabel: '🎓 إعفاء / منحة دراسية (8 حصص)',
+      badgeCls: 'bg-indigo-100 hover:bg-indigo-200 text-indigo-800 border-indigo-300'
+    };
+  }
+  if (s.startsWith('sessions:')) {
+    const nums = s.slice(9).split(',')
+      .map(n => parseInt(n.trim(), 10))
+      .filter(n => !isNaN(n) && n >= 1 && n <= 8);
+    const uniq = [...new Set(nums)].sort((a, b) => a - b);
+    if (uniq.length >= 8) {
+      return parseStudentPaymentStatus('paid');
+    }
+    if (uniq.length > 0) {
+      const ordList = uniq.map(n => SESSION_ORDINALS_CLIENT[n - 1] || String(n)).join('، ');
+      return {
+        raw: 'sessions:' + uniq.join(','),
+        isMonthPaid: false,
+        isExempt: false,
+        paidSessions: uniq,
+        shortLabel: uniq.length === 1 ? `🎟️ حصة ${SESSION_ORDINALS_CLIENT[uniq[0] - 1]} (${uniq.length}/8)` : `🎟️ ${uniq.length} حصص مدفوعة`,
+        detailLabel: `🎟️ دفع حصة: ${ordList} (${uniq.length}/8)`,
+        reportLabel: `حصة: ${ordList} (${uniq.length}/8)`,
+        whatsappLabel: `🎟️ دفع بالحصة: الحصة ${ordList} (${uniq.length} من 8 حصص)`,
+        badgeCls: 'bg-sky-100 hover:bg-sky-200 text-sky-900 border-sky-300'
+      };
+    }
+  }
+  return {
+    raw: 'unpaid',
+    isMonthPaid: false,
+    isExempt: false,
+    paidSessions: [],
+    shortLabel: '⏳ تحصيل',
+    detailLabel: '⏳ غير مسدد (اضغط للتحصيل)',
+    reportLabel: 'غير مسدد',
+    whatsappLabel: '⏳ غير مسدد',
+    badgeCls: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+  };
+}
+window.parseStudentPaymentStatus = parseStudentPaymentStatus;
+
+function serializeClientPaidSessions(numsArr) {
+  const uniq = [...new Set((numsArr || []).map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n >= 1 && n <= 8))].sort((a, b) => a - b);
+  if (uniq.length === 0) return 'unpaid';
+  if (uniq.length >= 8) return 'paid';
+  return 'sessions:' + uniq.join(',');
+}
+
+function resolveClientSubjectPricing(grade, teacher) {
+  const rules = window.PRICING_RULES || {};
+  const gNorm = (grade && String(grade).includes('3')) ? 'ث3' : ((grade && String(grade).includes('2')) ? 'ث2' : 'ث1');
+  const tClean = cleanTeacherName(teacher || '') || String(teacher || '').trim();
+  const gRule = (rules.gradePrices && rules.gradePrices[gNorm]) || {};
+  const tRule = (rules.teacherRules && tClean && rules.teacherRules[tClean]) || {};
+
+  const sessionPrice = Number(tRule.sessionPrice > 0 ? tRule.sessionPrice : (gRule.sessionPrice > 0 ? gRule.sessionPrice : rules.defaultSessionPrice)) || 50;
+  const monthPrice = Number(tRule.monthPrice > 0 ? tRule.monthPrice : (gRule.monthPrice > 0 ? gRule.monthPrice : rules.defaultMonthPrice)) || 300;
+  const rawPct = tRule.centerPct !== undefined && tRule.centerPct !== '' && !isNaN(Number(tRule.centerPct))
+    ? Number(tRule.centerPct)
+    : Number(rules.defaultCenterPct ?? 25);
+  const centerPct = Math.min(100, Math.max(0, rawPct));
+  const teacherPct = Math.round((100 - centerPct) * 100) / 100;
+  return { sessionPrice, monthPrice, centerPct, teacherPct };
+}
+window.resolveClientSubjectPricing = resolveClientSubjectPricing;
+
+let _activePayModalCtx = null;
+
+function openStudentPaymentModal(code, subject, month) {
   const st = allStudents.find(s => String(s.code).trim() === String(code).trim());
   if (!st || !st.academicSubjects) return;
-
   const canon = canonicalSubjectName(subject) || subject;
   const subKey = st.academicSubjects[canon] ? canon : (st.academicSubjects[subject] ? subject : canon);
   const subObj = st.academicSubjects[subKey];
@@ -10244,53 +10430,284 @@ async function toggleStudentMonthPayment(code, subject, month, reopenDetail = fa
     showToast('⚠️ الطالب غير مسجل في هذه المادة');
     return;
   }
+  const normMonth = normalizeMonthKey(month) || month || currentActiveMonth;
+  _activePayModalCtx = { code: String(st.code), subject: subKey, month: normMonth };
+  renderStudentPaymentModalContent();
+  document.getElementById('studentPaymentModal')?.classList.remove('hidden');
+}
+window.openStudentPaymentModal = openStudentPaymentModal;
+
+function closeStudentPaymentModal() {
+  document.getElementById('studentPaymentModal')?.classList.add('hidden');
+  _activePayModalCtx = null;
+}
+window.closeStudentPaymentModal = closeStudentPaymentModal;
+
+function renderStudentPaymentModalContent() {
+  if (!_activePayModalCtx) return;
+  const { code, subject, month } = _activePayModalCtx;
+  const st = allStudents.find(s => String(s.code).trim() === String(code).trim());
+  const body = document.getElementById('studentPaymentModalBody');
+  const subTitle = document.getElementById('payModalSubtitle');
+  if (!st || !body) return;
+
+  const subObj = (st.academicSubjects && st.academicSubjects[subject]) || {};
+  const teacher = cleanTeacherName(subObj.teacher, subject) || subObj.teacher || 'مدرس المادة';
+  const pricing = resolveClientSubjectPricing(st.grade, teacher);
+  const pInfo = parseStudentPaymentStatus(subObj.paidMonths && subObj.paidMonths[month]);
+  const attSessions = getStudentSubjectMonthSessions(st, subject, month);
+  const alreadyPaidSessionsValue = (!pInfo.isMonthPaid ? pInfo.paidSessions.length : 0) * pricing.sessionPrice;
+  const netUpgradeMonthPrice = Math.max(0, pricing.monthPrice - alreadyPaidSessionsValue);
+
+  if (subTitle) {
+    subTitle.textContent = `${st.name} (#${st.code}) • ${subject} (${teacher}) • ${month}`;
+  }
+
+  const sessionButtonsHtml = Array.from({ length: 8 }, (_, idx) => {
+    const sNum = idx + 1;
+    const ord = SESSION_ORDINALS_CLIENT[idx];
+    const isPaidSess = pInfo.isMonthPaid || pInfo.paidSessions.includes(sNum);
+    const attVal = (attSessions[idx] || '').trim();
+    const attBadge = attVal && attVal !== '_' && attVal !== '-'
+      ? (attVal === 'غ' ? '<span class="text-[9.5px] text-rose-600 font-bold">غائب</span>' : `<span class="text-[9.5px] text-emerald-700 font-bold">حضر (${attVal})</span>`)
+      : '<span class="text-[9.5px] text-slate-400">لم تُرصد</span>';
+
+    return `
+      <button type="button" onclick="submitStudentPaymentAction('${st.code}', '${subject}', '${month}', 'session', ${sNum}, '${isPaidSess ? 'unpay' : 'pay'}', true)" class="p-2.5 rounded-2xl border-2 text-center transition-all active:scale-95 cursor-pointer flex flex-col items-center justify-between gap-1 ${isPaidSess ? 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-sm' : 'bg-slate-50 hover:bg-sky-50 border-slate-200 hover:border-sky-300 text-slate-800'}">
+        <span class="text-[10.5px] font-black">الحصة ${ord}</span>
+        ${attBadge}
+        <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${isPaidSess ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
+          ${isPaidSess ? 'مدفوعة ✓' : `دفع (${pricing.sessionPrice} ج)`}
+        </span>
+      </button>
+    `;
+  }).join('');
+
+  body.innerHTML = `
+    <!-- Current Status Banner -->
+    <div class="p-3.5 rounded-2xl border-2 ${pInfo.isMonthPaid ? 'bg-emerald-50 border-emerald-300' : (pInfo.paidSessions.length > 0 ? 'bg-sky-50 border-sky-300' : 'bg-amber-50 border-amber-300')} flex items-center justify-between gap-2">
+      <div>
+        <div class="text-[11px] font-bold text-slate-500">حالة السداد الحالية (${month}):</div>
+        <div class="text-sm font-black text-slate-900 mt-0.5">${pInfo.detailLabel}</div>
+      </div>
+      <div class="text-left font-mono text-[11px] font-bold text-slate-700">
+        <div>سعر الحصة: <strong class="text-sky-700">${pricing.sessionPrice} ج.م</strong></div>
+        <div>سعر الشهر (8ح): <strong class="text-emerald-700">${pricing.monthPrice} ج.م</strong></div>
+      </div>
+    </div>
+
+    <!-- Option 1: Pay Full Month (All 8 Sessions) -->
+    <div class="space-y-2">
+      <div class="font-extrabold text-slate-800">1️⃣ نظام الاشتراك الشهري الكامل (يغطي الـ 8 حصص بالكامل):</div>
+      <div class="flex flex-wrap gap-2">
+        ${!pInfo.isMonthPaid ? `
+          <button type="button" onclick="submitStudentPaymentAction('${st.code}', '${subject}', '${month}', 'month', 0, 'pay', true)" class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95">
+            💳 دفع الشهر كاملاً — الـ 8 حصص (${netUpgradeMonthPrice} ج.م${alreadyPaidSessionsValue > 0 ? ` بعد خصم ${pInfo.paidSessions.length} حصة` : ''})
+          </button>
+        ` : `
+          <button type="button" onclick="submitStudentPaymentAction('${st.code}', '${subject}', '${month}', 'month', 0, 'unpay', true)" class="flex-1 py-2.5 px-4 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-xs cursor-pointer">
+            ↩️ إلغاء سداد الشهر الكامل (تحويل لغير مسدد)
+          </button>
+        `}
+        ${isMasterAdminUser() && !pInfo.isExempt ? `
+          <button type="button" onclick="submitStudentPaymentAction('${st.code}', '${subject}', '${month}', 'month', 0, 'exempt', true)" class="py-2.5 px-3.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-extrabold text-xs cursor-pointer" title="إعفاء / منحة مجانية من الإدارة">
+            🎓 إعفاء
+          </button>
+        ` : ''}
+      </div>
+    </div>
+
+    <!-- Option 2: Pay Individual Sessions (1..8) -->
+    <div class="space-y-2 pt-2 border-t border-slate-200">
+      <div class="flex items-center justify-between">
+        <span class="font-extrabold text-slate-800">2️⃣ أو الدفع بالحصة الفردية (اضغط على رقم الحصة لتسجيل دفعها أو إلغائه):</span>
+        <span class="text-[10.5px] font-bold text-sky-700">${pInfo.paidSessions.length} من 8 مدفوع</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        ${sessionButtonsHtml}
+      </div>
+    </div>
+
+    <!-- Receipt & Footer Bar -->
+    <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+      ${_lastPaymentReceipt && String(_lastPaymentReceipt.studentCode) === String(st.code) ? `
+        <button type="button" onclick="printPaymentReceipt(_lastPaymentReceipt)" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer">
+          🧾 طباعة إيصال السداد (${_lastPaymentReceipt.receiptNo})
+        </button>
+      ` : `<span class="text-[11px] text-slate-400 font-semibold">يتم تسجيل كل عملية تلقائياً في خزينة السنتر</span>`}
+      <button type="button" onclick="closeStudentPaymentModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">إغلاق</button>
+    </div>
+  `;
+}
+
+async function submitStudentPaymentAction(code, subject, month, mode = 'month', sessionNum = 0, action = 'pay', refreshModal = false, refreshQr = false) {
+  const st = allStudents.find(s => String(s.code).trim() === String(code).trim());
+  if (!st || !st.academicSubjects) return null;
+
+  const canon = canonicalSubjectName(subject) || subject;
+  const subKey = st.academicSubjects[canon] ? canon : (st.academicSubjects[subject] ? subject : canon);
+  const subObj = st.academicSubjects[subKey];
+  if (!subObj) return null;
 
   const normMonth = normalizeMonthKey(month) || month || currentActiveMonth;
   if (!subObj.paidMonths || typeof subObj.paidMonths !== 'object') subObj.paidMonths = {};
 
-  const wasPaid = subObj.paidMonths[normMonth] === 'paid';
-  const nextStatus = wasPaid ? 'unpaid' : 'paid';
-  if (nextStatus === 'paid') {
-    subObj.paidMonths[normMonth] = 'paid';
+  const prevInfo = parseStudentPaymentStatus(subObj.paidMonths[normMonth]);
+  const teacher = cleanTeacherName(subObj.teacher, subKey) || subObj.teacher || 'مدرس المادة';
+  const pricing = resolveClientSubjectPricing(st.grade, teacher);
+
+  // Optimistic local state update
+  let nextStatus = prevInfo.raw;
+  let localDelta = 0;
+  if (mode === 'session' && sessionNum >= 1 && sessionNum <= 8) {
+    const hasSess = prevInfo.isMonthPaid || prevInfo.paidSessions.includes(sessionNum);
+    if (action === 'pay' && !hasSess) {
+      nextStatus = serializeClientPaidSessions([...prevInfo.paidSessions, sessionNum]);
+      localDelta = pricing.sessionPrice;
+    } else if (action === 'unpay' && hasSess) {
+      const base = prevInfo.isMonthPaid ? [1, 2, 3, 4, 5, 6, 7, 8] : prevInfo.paidSessions;
+      nextStatus = serializeClientPaidSessions(base.filter(n => n !== sessionNum));
+      localDelta = -pricing.sessionPrice;
+    }
   } else {
+    if (action === 'unpay') {
+      nextStatus = 'unpaid';
+      localDelta = prevInfo.isMonthPaid ? -pricing.monthPrice : -(prevInfo.paidSessions.length * pricing.sessionPrice);
+    } else if (action === 'exempt') {
+      nextStatus = 'exempt';
+    } else {
+      nextStatus = 'paid';
+      localDelta = !prevInfo.isMonthPaid ? Math.max(0, pricing.monthPrice - prevInfo.paidSessions.length * pricing.sessionPrice) : 0;
+    }
+  }
+
+  if (!nextStatus || nextStatus === 'unpaid') {
     delete subObj.paidMonths[normMonth];
+  } else {
+    subObj.paidMonths[normMonth] = nextStatus;
   }
 
-  saveStudentOverride(st, true);
-  renderAttendanceMatrix();
-  if (reopenDetail && activeDetailStudentCode === String(code)) {
-    openStudentDetailModal(code, false);
-  }
-  if (refreshQrFeedback) {
-    renderQrScanFeedbackCard(st, subKey, normMonth, Number(document.getElementById('qrScanSessionSelect')?.value || 0), true);
-  }
-
-  showToast(nextStatus === 'paid'
-    ? `💰 تم تسجيل سداد مصروفات (${subKey} - ${normMonth}) للطالب ${st.name}`
-    : `⏳ تم إلغاء سداد مصروفات (${subKey} - ${normMonth}) للطالب ${st.name}`);
-
+  let receipt = null;
   if (!window.IS_DEMO_MODE) {
     try {
       const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
-      await fetch(`${baseUrl}/api/payment`, {
+      const res = await fetch(`${baseUrl}/api/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: st.code,
           subject: subKey,
           month: normMonth,
-          status: nextStatus,
+          mode,
+          sessionNum,
+          action,
+          status: mode === 'month' ? (action === 'unpay' ? 'unpaid' : (action === 'exempt' ? 'exempt' : 'paid')) : undefined,
           byUser: currentUser ? currentUser.name : 'مشرف',
           clientId: window.ARAIJ_CLIENT_ID || ''
         })
       });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.status === 'success') {
+        if (data.paymentStatus === 'unpaid' || !data.paymentStatus) delete subObj.paidMonths[normMonth];
+        else subObj.paidMonths[normMonth] = data.paymentStatus;
+        if (data.receipt) {
+          receipt = data.receipt;
+          _lastPaymentReceipt = receipt;
+        }
+      }
     } catch (e) {
-      // Fallback via standard student sync queue if offline
       sendToRailwayServer('update_student', { student: st });
     }
+  } else if (localDelta !== 0) {
+    const cShare = Math.round(localDelta * pricing.centerPct) / 100;
+    receipt = {
+      id: 'demo_tx_' + Date.now(),
+      receiptNo: 'DEMO-' + String(Date.now()).slice(-5),
+      txType: localDelta > 0 ? 'income' : 'refund',
+      paymentMode: mode,
+      studentCode: st.code,
+      studentName: st.name,
+      grade: st.grade,
+      subject: subKey,
+      teacher,
+      month: normMonth,
+      sessionNum,
+      grossAmount: localDelta,
+      centerPct: pricing.centerPct,
+      centerShare: cShare,
+      teacherShare: Math.round((localDelta - cShare) * 100) / 100,
+      collectedBy: currentUser ? currentUser.name : 'مدير السنتر (نسخة تجريبية)',
+      notes: mode === 'session' ? `دفع الحصة ${SESSION_ORDINALS_CLIENT[sessionNum - 1] || sessionNum}` : 'اشتراك الشهر الكامل (8 حصص)',
+      dateStr: new Date().toISOString().slice(0, 10),
+      createdAt: new Date().toISOString()
+    };
+    _demoLedgerEntries.unshift(receipt);
+    _lastPaymentReceipt = receipt;
   }
+
+  saveStudentOverride(st, true);
+  renderAttendanceMatrix();
+  if (activeDetailStudentCode === String(code)) {
+    const detModal = document.getElementById('studentDetailModal');
+    if (detModal && !detModal.classList.contains('hidden')) openStudentDetailModal(code, false);
+  }
+  if (refreshModal) renderStudentPaymentModalContent();
+  if (refreshQr) {
+    renderQrScanFeedbackCard(st, subKey, normMonth, Number(document.getElementById('qrScanSessionSelect')?.value || 0), true, receipt);
+  }
+  if (currentActiveTab === 'accounting' && typeof loadAndRenderAccountingDashboard === 'function') {
+    loadAndRenderAccountingDashboard();
+  }
+
+  const newInfo = parseStudentPaymentStatus(subObj.paidMonths[normMonth]);
+  showToast(`✅ ${st.name}: ${newInfo.detailLabel}`);
+  return receipt;
+}
+window.submitStudentPaymentAction = submitStudentPaymentAction;
+
+async function toggleStudentMonthPayment(code, subject, month, reopenDetail = false, refreshQrFeedback = false) {
+  openStudentPaymentModal(code, subject, month);
 }
 window.toggleStudentMonthPayment = toggleStudentMonthPayment;
+
+function printPaymentReceipt(receipt) {
+  const r = receipt || _lastPaymentReceipt;
+  if (!r) return;
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const w = window.open('', '_blank', 'width=460,height=620');
+  if (!w) {
+    alert('يرجى السماح بالنوافذ المنبثقة لطباعة الإيصال');
+    return;
+  }
+  const qrSvg = buildQrSvgMarkup(`RECEIPT:${r.receiptNo}|CODE:${r.studentCode}|AMT:${r.grossAmount}`, 3);
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>إيصال سداد ${r.receiptNo}</title>
+    <style>
+      body { font-family: 'Cairo', Tahoma, sans-serif; margin: 0; padding: 14px; background: #fff; color: #0f172a; }
+      .receipt { max-width: 82mm; margin: 0 auto; border: 2px dashed #0284c7; border-radius: 14px; padding: 14px; }
+      .row { display: flex; justify-content: space-between; margin: 5px 0; font-size: 12px; border-bottom: 1px dotted #e2e8f0; padding-bottom: 4px; }
+      .amt { background: #ecfdf5; border: 1.5px solid #10b981; border-radius: 10px; padding: 8px; text-align: center; font-size: 16px; font-weight: 900; color: #065f46; margin: 10px 0; }
+    </style></head><body>
+    <div class="receipt">
+      <div style="text-align:center;border-bottom:2px solid #0284c7;padding-bottom:8px;margin-bottom:8px;">
+        <div style="font-size:16px;font-weight:900;color:#0369a1;">${cName}</div>
+        <div style="font-size:11px;color:#475569;font-weight:700;">إيصال استلام مصروفات دراسية معتمد</div>
+        <div style="font-family:monospace;font-size:12px;font-weight:900;color:#0f172a;margin-top:3px;">#${r.receiptNo}</div>
+      </div>
+      <div class="row"><span>اسم الطالب:</span><strong>${r.studentName} (#${r.studentCode})</strong></div>
+      <div class="row"><span>المرحلة والمادة:</span><strong>${r.grade || ''} • ${r.subject}</strong></div>
+      <div class="row"><span>المدرس:</span><strong>${r.teacher || '-'}</strong></div>
+      <div class="row"><span>الشهر / البيان:</span><strong>${r.month} (${r.notes || ''})</strong></div>
+      <div class="row"><span>المسؤول المحصّل:</span><strong>${r.collectedBy || '-'}</strong></div>
+      <div class="row"><span>التاريخ:</span><strong>${new Date(r.createdAt || Date.now()).toLocaleString('ar-EG')}</strong></div>
+      <div class="amt">المبلغ المسدد: ${r.grossAmount} ج.م</div>
+      <div style="text-align:center;margin-top:8px;">${qrSvg}<div style="font-size:10px;color:#64748b;margin-top:4px;">إيصال إلكتروني موثق بالمنظومة</div></div>
+    </div>
+    <script>window.onload=function(){window.print();};<\/script>
+  </body></html>`);
+  w.document.close();
+}
+window.printPaymentReceipt = printPaymentReceipt;
 
 function buildQrSvgMarkup(payloadText, cellSize = 4) {
   if (typeof window.qrcode === 'function') {
@@ -10399,6 +10816,28 @@ function playScanTone(isWarning = false) {
   } catch (e) {}
 }
 
+function updateQrScannerPriceHint() {
+  const hint = document.getElementById('qrScanLivePriceHint');
+  if (!hint) return;
+  const sub = document.getElementById('qrScanSubjectSelect')?.value || 'عربي';
+  const month = document.getElementById('qrScanMonthSelect')?.value || currentActiveMonth;
+  const sIdx = parseInt(document.getElementById('qrScanSessionSelect')?.value || '0', 10);
+  const ord = SESSION_ORDINALS_CLIENT[sIdx] || String(sIdx + 1);
+  const teachersForSub = (TEACHERS && TEACHERS[sub]) || [];
+  const pr = resolveClientSubjectPricing('ث1', teachersForSub[0] || '');
+  const autoMins = Number((window.PRICING_RULES && window.PRICING_RULES.autoAbsentMinutes) || 120);
+
+  const matchingTimer = (window.ACTIVE_SESSION_TIMERS || []).find(t => !t.finalizedAt && t.subject === sub && t.month === month && Number(t.sessionIdx) === sIdx);
+  let timerTxt = `⏱️ يُرصد الغياب تلقائياً لباقي الطلاب بعد ${autoMins} دقيقة من أول حضور`;
+  if (matchingTimer) {
+    const remMs = Math.max(0, (matchingTimer.startedAt + autoMins * 60000) - Date.now());
+    const remM = Math.ceil(remMs / 60000);
+    timerTxt = `🟢 الحصة نشطة الآن — متبقي ${remM} دقيقة لرصد الغياب التلقائي`;
+  }
+  hint.innerHTML = `💡 الحصة المختارة: <strong>الحصة ${ord}</strong> (افتراضي الحصة: ${pr.sessionPrice} ج • الشهر 8ح: ${pr.monthPrice} ج) • <span>${timerTxt}</span>`;
+}
+window.updateQrScannerPriceHint = updateQrScannerPriceHint;
+
 function openQrScannerModal() {
   const subSel = document.getElementById('qrScanSubjectSelect');
   const monthSel = document.getElementById('qrScanMonthSelect');
@@ -10414,6 +10853,7 @@ function openQrScannerModal() {
     monthSel.value = currentActiveMonth;
   }
 
+  updateQrScannerPriceHint();
   document.getElementById('qrScanFeedbackBox')?.classList.add('hidden');
   document.getElementById('qrScannerModal')?.classList.remove('hidden');
   setTimeout(() => document.getElementById('qrManualCodeInput')?.focus(), 120);
@@ -10493,39 +10933,73 @@ function submitManualQrCodeScan() {
   }
 }
 
-function renderQrScanFeedbackCard(student, subject, month, sessionIdx, wasRecorded) {
+function renderQrScanFeedbackCard(student, subject, month, sessionIdx, wasRecorded, receipt = null) {
   const box = document.getElementById('qrScanFeedbackBox');
   if (!box) return;
   const subObj = (student.academicSubjects && student.academicSubjects[subject]) || {};
-  const isPaid = Boolean(subObj.paidMonths && subObj.paidMonths[month] === 'paid');
+  const teacher = cleanTeacherName(subObj.teacher, subject) || subObj.teacher || '';
+  const pricing = resolveClientSubjectPricing(student.grade, teacher);
+  const pInfo = parseStudentPaymentStatus(subObj.paidMonths && subObj.paidMonths[month]);
+  const sNum = sessionIdx + 1;
+  const ord = SESSION_ORDINALS_CLIENT[sessionIdx] || String(sNum);
+  const isCurrentSessionCovered = pInfo.isMonthPaid || pInfo.paidSessions.includes(sNum);
+  const alreadyPaidVal = (!pInfo.isMonthPaid ? pInfo.paidSessions.length : 0) * pricing.sessionPrice;
+  const netMonthUpgrade = Math.max(0, pricing.monthPrice - alreadyPaidVal);
 
-  box.className = isPaid
-    ? 'rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-xs space-y-2'
-    : 'rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-xs space-y-2';
+  let statusBadgeHtml = '';
+  if (pInfo.isExempt) {
+    statusBadgeHtml = `<span class="px-2.5 py-1 rounded-xl bg-indigo-600 text-white font-black text-xs">🎓 إعفاء / منحة (8 حصص)</span>`;
+  } else if (pInfo.isMonthPaid) {
+    statusBadgeHtml = `<span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-black text-xs">💳 مدفوع بالشهر (الـ 8 حصص خالصة ✓)</span>`;
+  } else if (isCurrentSessionCovered) {
+    statusBadgeHtml = `<span class="px-2.5 py-1 rounded-xl bg-sky-600 text-white font-black text-xs">🎟️ مدفوع الحصة ${ord} (${pInfo.paidSessions.length}/8) ✓</span>`;
+  } else {
+    statusBadgeHtml = `<span class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">⚠️ الحصة ${ord} غير مدفوعة</span>`;
+  }
+
+  box.className = isCurrentSessionCovered
+    ? 'rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-xs space-y-2.5'
+    : 'rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-xs space-y-2.5';
 
   box.innerHTML = `
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <div class="text-sm font-black text-slate-900">✅ تم تسجيل حضور: ${student.name} (#${student.code})</div>
-        <div class="text-[11px] font-bold text-slate-600 mt-0.5">${subject} (${subObj.teacher || ''}) • ${month} • حصة ${sessionIdx + 1}</div>
+        <div class="text-[11px] font-bold text-slate-600 mt-0.5">${student.grade} • ${subject} (${teacher}) • ${month} • الحصة ${ord}</div>
       </div>
-      <span class="px-2.5 py-1 rounded-lg font-black text-xs ${isPaid ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}">
-        ${isPaid ? '💰 خالص الشهر ✓' : '⚠️ لم يُسدد الشهر'}
-      </span>
+      ${statusBadgeHtml}
     </div>
-    ${!isPaid ? `
-      <div class="pt-2 border-t border-amber-200 flex items-center justify-between gap-2">
-        <span class="font-bold text-amber-900">تنبيه للمشرف: مصروفات (${month}) غير مسددة لهذه المادة!</span>
-        <button type="button" onclick="toggleStudentMonthPayment('${student.code}', '${subject}', '${month}', false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px]">
-          تسديد الآن 💰
+
+    ${pInfo.paidSessions.length > 0 && !pInfo.isMonthPaid ? `
+      <div class="text-[11px] font-extrabold text-sky-900 bg-white/80 rounded-xl px-3 py-1.5 border border-sky-200">
+        📋 الحصص المسددة لهذا الشهر: ${pInfo.paidSessions.map(n => 'الحصة ' + SESSION_ORDINALS_CLIENT[n - 1]).join(' ، ')} (${pInfo.paidSessions.length} من 8 حصص)
+      </div>
+    ` : ''}
+
+    ${!pInfo.isMonthPaid ? `
+      <div class="pt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-2">
+        ${!isCurrentSessionCovered ? `
+          <button type="button" onclick="submitStudentPaymentAction('${student.code}', '${subject}', '${month}', 'session', ${sNum}, 'pay', false, true)" class="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-[11px] cursor-pointer active:scale-95">
+            🎟️ دفع الحصة ${ord} فقط (${pricing.sessionPrice} ج)
+          </button>
+        ` : ''}
+        <button type="button" onclick="submitStudentPaymentAction('${student.code}', '${subject}', '${month}', 'month', 0, 'pay', false, true)" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer active:scale-95">
+          💳 دفع الشهر كاملاً 8 حصص (${netMonthUpgrade} ج)
         </button>
+      </div>
+    ` : ''}
+
+    ${receipt ? `
+      <div class="pt-1.5 flex items-center justify-between text-[11px] font-bold text-emerald-900">
+        <span>🧾 تم إصدار إيصال تحصيل رقم: <strong class="font-mono">${receipt.receiptNo}</strong> (${receipt.grossAmount} ج.م)</span>
+        <button type="button" onclick="printPaymentReceipt(_lastPaymentReceipt)" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-400 text-emerald-800 font-extrabold cursor-pointer">طباعة الإيصال</button>
       </div>
     ` : ''}
   `;
   box.classList.remove('hidden');
 }
 
-function processScannedStudentCode(rawText, bypassCooldown = false) {
+async function processScannedStudentCode(rawText, bypassCooldown = false) {
   let cleaned = convertArabicDigitsToEnglish(String(rawText || '')).trim();
   if (cleaned.toUpperCase().startsWith('ARAIJ:')) {
     cleaned = cleaned.substring(6).trim();
@@ -10536,8 +11010,9 @@ function processScannedStudentCode(rawText, bypassCooldown = false) {
   const subject = document.getElementById('qrScanSubjectSelect')?.value || 'عربي';
   const month = document.getElementById('qrScanMonthSelect')?.value || currentActiveMonth;
   const sessionIdx = parseInt(document.getElementById('qrScanSessionSelect')?.value || '0', 10);
+  const payMode = document.getElementById('qrScanPaymentModeSelect')?.value || 'check_only';
 
-  const dedupKey = `${cleaned}|${subject}|${month}|${sessionIdx}`;
+  const dedupKey = `${cleaned}|${subject}|${month}|${sessionIdx}|${payMode}`;
   if (!bypassCooldown && dedupKey === _lastScannedKey && (Date.now() - _lastScannedAt < 3500)) {
     return;
   }
@@ -10569,9 +11044,22 @@ function processScannedStudentCode(rawText, bypassCooldown = false) {
 
   const targetSubKey = st.academicSubjects[subject] ? subject : (canonicalSubjectName(subject) || subject);
   applySessionValue(st.code, targetSubKey, sessionIdx, '✓', month);
-  const isPaid = Boolean(subData.paidMonths && subData.paidMonths[month] === 'paid');
-  playScanTone(!isPaid);
-  renderQrScanFeedbackCard(st, targetSubKey, month, sessionIdx, true);
+
+  let receipt = null;
+  const sNum = sessionIdx + 1;
+  const beforePay = parseStudentPaymentStatus(subData.paidMonths && subData.paidMonths[month]);
+
+  if (payMode === 'auto_session' && !beforePay.isMonthPaid && !beforePay.paidSessions.includes(sNum)) {
+    receipt = await submitStudentPaymentAction(st.code, targetSubKey, month, 'session', sNum, 'pay', false, false);
+  } else if (payMode === 'auto_month' && !beforePay.isMonthPaid) {
+    receipt = await submitStudentPaymentAction(st.code, targetSubKey, month, 'month', 0, 'pay', false, false);
+  }
+
+  const afterPay = parseStudentPaymentStatus(subData.paidMonths && subData.paidMonths[month]);
+  const isCovered = afterPay.isMonthPaid || afterPay.paidSessions.includes(sNum);
+  playScanTone(!isCovered);
+  renderQrScanFeedbackCard(st, targetSubKey, month, sessionIdx, true, receipt);
+  updateQrScannerPriceHint();
 }
 
 window.openStudentQrCardModal = openStudentQrCardModal;
@@ -10581,6 +11069,720 @@ window.openQrScannerModal = openQrScannerModal;
 window.closeQrScannerModal = closeQrScannerModal;
 window.startQrCameraStream = startQrCameraStream;
 window.submitManualQrCodeScan = submitManualQrCodeScan;
+
+// ====================================================
+// 20. EXECUTIVE ACCOUNTING ERP, TEACHER COMMISSIONS, 2H AUTO-ABSENT & EXCELLENCE CERTIFICATES
+// ====================================================
+
+let _cachedAccountingData = null;
+
+function collectAllDistinctTeachersMap() {
+  const map = new Map();
+  Object.entries(TEACHERS || {}).forEach(([sub, arr]) => {
+    (arr || []).forEach(t => {
+      const cleanT = cleanTeacherName(t, sub) || String(t || '').trim();
+      if (!cleanT) return;
+      if (!map.has(cleanT)) map.set(cleanT, new Set());
+      map.get(cleanT).add(sub);
+    });
+  });
+  (allStudents || []).forEach(st => {
+    Object.entries(st.academicSubjects || {}).forEach(([sub, obj]) => {
+      const cleanT = cleanTeacherName(obj?.teacher, sub) || String(obj?.teacher || '').trim();
+      if (!cleanT || cleanT.includes('مدرس المادة')) return;
+      if (!map.has(cleanT)) map.set(cleanT, new Set());
+      map.get(cleanT).add(sub);
+    });
+  });
+  return map;
+}
+
+function populateAccountingControlsFromRules() {
+  const rules = window.PRICING_RULES || {};
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = v;
+  };
+  setVal('cfgDefSessionPrice', rules.defaultSessionPrice ?? 50);
+  setVal('cfgDefMonthPrice', rules.defaultMonthPrice ?? 300);
+  setVal('cfgDefCenterPct', rules.defaultCenterPct ?? 25);
+  setVal('cfgG1Session', rules.gradePrices?.['ث1']?.sessionPrice ?? 50);
+  setVal('cfgG1Month', rules.gradePrices?.['ث1']?.monthPrice ?? 300);
+  setVal('cfgG2Session', rules.gradePrices?.['ث2']?.sessionPrice ?? 55);
+  setVal('cfgG2Month', rules.gradePrices?.['ث2']?.monthPrice ?? 320);
+  setVal('cfgG3Session', rules.gradePrices?.['ث3']?.sessionPrice ?? 65);
+  setVal('cfgG3Month', rules.gradePrices?.['ث3']?.monthPrice ?? 400);
+  setVal('cfgAutoAbsentMinutes', rules.autoAbsentMinutes ?? 120);
+  const chk = document.getElementById('cfgAutoAbsentEnabled');
+  if (chk) chk.checked = rules.autoAbsentEnabled !== false;
+
+  const tbody = document.getElementById('accountingTeacherRulesBody');
+  if (!tbody) return;
+  const teachersMap = collectAllDistinctTeachersMap();
+  const tRules = rules.teacherRules || {};
+  const defPct = Number(rules.defaultCenterPct ?? 25);
+
+  tbody.innerHTML = Array.from(teachersMap.entries()).map(([tName, subsSet]) => {
+    const r = tRules[tName] || {};
+    const cPct = r.centerPct !== undefined && r.centerPct !== '' && !isNaN(Number(r.centerPct)) ? Number(r.centerPct) : defPct;
+    const tPct = Math.max(0, Math.round((100 - cPct) * 100) / 100);
+    const safeAttr = tName.replace(/"/g, '&quot;');
+    return `
+      <tr class="hover:bg-slate-50 teacher-rule-row" data-teacher="${safeAttr}">
+        <td class="p-2.5 font-extrabold text-slate-900">${tName}</td>
+        <td class="p-2.5 text-slate-600 font-bold">${Array.from(subsSet).join(' ، ')}</td>
+        <td class="p-2 text-center">
+          <input type="number" min="0" value="${Number(r.sessionPrice) || 0}" class="tr-sess-price w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-mono font-bold text-center" placeholder="افتراضي" />
+        </td>
+        <td class="p-2 text-center">
+          <input type="number" min="0" value="${Number(r.monthPrice) || 0}" class="tr-month-price w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-mono font-bold text-center" placeholder="افتراضي" />
+        </td>
+        <td class="p-2 text-center">
+          <input type="number" min="0" max="100" step="0.5" value="${cPct}" oninput="const tp=this.closest('tr').querySelector('.tr-teacher-pct-lbl'); if(tp) tp.textContent=(Math.max(0,100-(parseFloat(this.value)||0)))+'%';" class="tr-center-pct w-20 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-1 font-mono font-black text-emerald-900 text-center" />
+        </td>
+        <td class="p-2 text-center font-mono font-black text-indigo-700 tr-teacher-pct-lbl">${tPct}%</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function saveAdminPricingAndCommissions() {
+  if (!isMasterAdminUser()) {
+    showToast('⚠️ هذه الصلاحية للمدير العام (الأدمن) فقط');
+    return;
+  }
+  const teacherRules = {};
+  document.querySelectorAll('#accountingTeacherRulesBody tr.teacher-rule-row').forEach(row => {
+    const tName = row.getAttribute('data-teacher');
+    if (!tName) return;
+    const sp = Number(row.querySelector('.tr-sess-price')?.value || 0);
+    const mp = Number(row.querySelector('.tr-month-price')?.value || 0);
+    const cp = Number(row.querySelector('.tr-center-pct')?.value ?? 25);
+    teacherRules[tName] = {
+      sessionPrice: sp > 0 ? sp : 0,
+      monthPrice: mp > 0 ? mp : 0,
+      centerPct: Math.min(100, Math.max(0, isNaN(cp) ? 25 : cp))
+    };
+  });
+
+  const newRules = {
+    defaultSessionPrice: Number(document.getElementById('cfgDefSessionPrice')?.value || 50),
+    defaultMonthPrice: Number(document.getElementById('cfgDefMonthPrice')?.value || 300),
+    defaultCenterPct: Math.min(100, Math.max(0, Number(document.getElementById('cfgDefCenterPct')?.value ?? 25))),
+    autoAbsentEnabled: Boolean(document.getElementById('cfgAutoAbsentEnabled')?.checked),
+    autoAbsentMinutes: Math.max(5, Number(document.getElementById('cfgAutoAbsentMinutes')?.value || 120)),
+    gradePrices: {
+      'ث1': {
+        sessionPrice: Number(document.getElementById('cfgG1Session')?.value || 50),
+        monthPrice: Number(document.getElementById('cfgG1Month')?.value || 300)
+      },
+      'ث2': {
+        sessionPrice: Number(document.getElementById('cfgG2Session')?.value || 55),
+        monthPrice: Number(document.getElementById('cfgG2Month')?.value || 320)
+      },
+      'ث3': {
+        sessionPrice: Number(document.getElementById('cfgG3Session')?.value || 65),
+        monthPrice: Number(document.getElementById('cfgG3Month')?.value || 400)
+      }
+    },
+    teacherRules
+  };
+
+  window.PRICING_RULES = newRules;
+
+  if (!window.IS_DEMO_MODE) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+      const token = localStorage.getItem('araij_auth_token') || '';
+      const res = await fetch(`${baseUrl}/api/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ pricingRules: newRules })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.status !== 'success') throw new Error(json.message || 'خطأ في الحفظ');
+    } catch (e) {
+      showToast('⚠️ تعذر مزامنة الإعدادات مع السيرفر حالياً');
+      return;
+    }
+  }
+
+  showToast('✅ تم حفظ أسعار الحصص والشهور ونسب المدرسين وعداد الغياب التلقائي بنجاح!');
+  loadAndRenderAccountingDashboard();
+}
+window.saveAdminPricingAndCommissions = saveAdminPricingAndCommissions;
+
+function computeLocalAccountingSnapshot(monthFilter) {
+  const checkMonth = monthFilter && monthFilter !== 'ALL' ? monthFilter : (currentActiveMonth || 'شهر 11 (نوفمبر)');
+  const teacherMap = {};
+  let estGross = 0;
+  let estCenter = 0;
+  let estTeacher = 0;
+
+  (allStudents || []).forEach(st => {
+    Object.entries(st.academicSubjects || {}).forEach(([subName, subObj]) => {
+      if (!subObj || !subObj.teacher) return;
+      const tName = cleanTeacherName(subObj.teacher, subName) || subObj.teacher;
+      const pr = resolveClientSubjectPricing(st.grade, tName);
+      if (!teacherMap[tName]) {
+        teacherMap[tName] = {
+          teacher: tName,
+          subjects: new Set(),
+          enrolledCount: 0,
+          monthPaidStudents: 0,
+          sessionPaidStudents: 0,
+          unpaidStudents: 0,
+          estimatedGross: 0,
+          centerPct: pr.centerPct,
+          estimatedCenterShare: 0,
+          estimatedTeacherShare: 0
+        };
+      }
+      const row = teacherMap[tName];
+      row.subjects.add(subName);
+      row.enrolledCount++;
+      const pInfo = parseStudentPaymentStatus(subObj.paidMonths && subObj.paidMonths[checkMonth]);
+      if (pInfo.isExempt) {
+        // exempt
+      } else if (pInfo.isMonthPaid) {
+        row.monthPaidStudents++;
+        const rev = pr.monthPrice;
+        const cs = Math.round(rev * pr.centerPct) / 100;
+        row.estimatedGross += rev;
+        row.estimatedCenterShare += cs;
+        row.estimatedTeacherShare += (rev - cs);
+        estGross += rev; estCenter += cs; estTeacher += (rev - cs);
+      } else if (pInfo.paidSessions.length > 0) {
+        row.sessionPaidStudents++;
+        const rev = pInfo.paidSessions.length * pr.sessionPrice;
+        const cs = Math.round(rev * pr.centerPct) / 100;
+        row.estimatedGross += rev;
+        row.estimatedCenterShare += cs;
+        row.estimatedTeacherShare += (rev - cs);
+        estGross += rev; estCenter += cs; estTeacher += (rev - cs);
+      } else {
+        row.unpaidStudents++;
+      }
+    });
+  });
+
+  const demoExpenses = _demoLedgerEntries.filter(e => e.txType === 'expense').reduce((s, e) => s + Math.abs(e.grossAmount || 0), 0);
+  const demoToday = _demoLedgerEntries.filter(e => e.txType !== 'expense').reduce((s, e) => s + (e.grossAmount || 0), 0);
+
+  return {
+    totals: {
+      grossCollected: Math.round(estGross * 100) / 100,
+      todayCollected: Math.round(demoToday * 100) / 100,
+      totalCenterShare: Math.round(estCenter * 100) / 100,
+      totalTeacherShare: Math.round(estTeacher * 100) / 100,
+      totalExpenses: Math.round(demoExpenses * 100) / 100,
+      netCenterProfit: Math.round((estCenter - demoExpenses) * 100) / 100
+    },
+    teachersEnrollmentSheet: Object.values(teacherMap).map(t => ({
+      ...t,
+      subjects: Array.from(t.subjects),
+      estimatedGross: Math.round(t.estimatedGross * 100) / 100,
+      estimatedCenterShare: Math.round(t.estimatedCenterShare * 100) / 100,
+      estimatedTeacherShare: Math.round(t.estimatedTeacherShare * 100) / 100
+    })).sort((a, b) => b.estimatedGross - a.estimatedGross),
+    supervisorsHandover: [
+      { supervisor: currentUser?.name || 'إدارة السنتر', todayAmount: demoToday, totalAmount: Math.round(estGross), txCount: _demoLedgerEntries.length }
+    ],
+    recentEntries: _demoLedgerEntries
+  };
+}
+
+async function loadAndRenderAccountingDashboard(showToastOnDone = false) {
+  const mSel = document.getElementById('accountingMonthSelect');
+  if (mSel && mSel.options.length <= 2 && Array.isArray(CENTER_MONTHS)) {
+    const cur = mSel.value || currentActiveMonth;
+    mSel.innerHTML = [
+      ...CENTER_MONTHS.map(m => `<option value="${m}">${m}</option>`),
+      `<option value="ALL">📊 كل الشهور المجمعة</option>`
+    ].join('');
+    mSel.value = CENTER_MONTHS.includes(cur) ? cur : (currentActiveMonth || CENTER_MONTHS[0]);
+  }
+  const selectedMonth = mSel?.value || currentActiveMonth || 'شهر 11 (نوفمبر)';
+
+  populateAccountingControlsFromRules();
+
+  let data = null;
+  if (!window.IS_DEMO_MODE) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/accounting/summary?month=${encodeURIComponent(selectedMonth)}`);
+      const json = await res.json();
+      if (res.ok && json.status === 'success') {
+        data = json;
+        if (json.pricingRules) {
+          window.PRICING_RULES = json.pricingRules;
+          populateAccountingControlsFromRules();
+        }
+      }
+    } catch (e) {}
+  }
+
+  const localSnap = computeLocalAccountingSnapshot(selectedMonth);
+  if (!data) {
+    data = localSnap;
+  } else {
+    // Combine recorded ledger cash with accrued paidMonths when historical payments predate ledger
+    const useEstimated = (data.totals.grossCollected === 0 && localSnap.totals.grossCollected > 0);
+    if (useEstimated) {
+      data.totals.grossCollected = localSnap.totals.grossCollected;
+      data.totals.totalCenterShare = localSnap.totals.totalCenterShare;
+      data.totals.totalTeacherShare = localSnap.totals.totalTeacherShare;
+      data.totals.netCenterProfit = Math.round((localSnap.totals.totalCenterShare - data.totals.totalExpenses) * 100) / 100;
+    }
+  }
+  _cachedAccountingData = data;
+
+  const fmt = n => Number(n || 0).toLocaleString('ar-EG') + ' ج.م';
+  const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  setTxt('accKpiGross', fmt(data.totals.grossCollected));
+  setTxt('accKpiTodaySub', `محصل اليوم بالخزينة: ${fmt(data.totals.todayCollected)}`);
+  setTxt('accKpiCenterShare', fmt(data.totals.totalCenterShare));
+  setTxt('accKpiTeacherShare', fmt(data.totals.totalTeacherShare));
+  setTxt('accKpiNetProfit', fmt(data.totals.netCenterProfit));
+  setTxt('accKpiExpensesSub', `مصروفات التشغيل: ${fmt(data.totals.totalExpenses)}`);
+
+  // Render Teacher Settlement Table
+  const tBody = document.getElementById('accountingTeachersPayoutBody');
+  if (tBody) {
+    const sheet = data.teachersEnrollmentSheet || [];
+    const ledgerByTeacher = {};
+    (data.teachersLedger || []).forEach(l => { ledgerByTeacher[l.teacher] = l; });
+
+    tBody.innerHTML = sheet.length === 0
+      ? `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-bold">لا توجد بيانات مدرسين مسجلة.</td></tr>`
+      : sheet.map(row => {
+          const led = ledgerByTeacher[row.teacher];
+          const gross = (led && led.grossAmount > 0) ? led.grossAmount : row.estimatedGross;
+          const cShare = (led && led.grossAmount > 0) ? led.centerShare : row.estimatedCenterShare;
+          const tShare = (led && led.grossAmount > 0) ? led.teacherShare : row.estimatedTeacherShare;
+          const safeT = row.teacher.replace(/'/g, "\\'");
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="p-3">
+                <div class="font-black text-slate-900">${row.teacher}</div>
+                <div class="text-[10.5px] text-sky-700 font-bold">${(row.subjects || []).join(' ، ')}</div>
+              </td>
+              <td class="p-3 text-center font-mono font-bold">${row.enrolledCount}</td>
+              <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold">${row.monthPaidStudents}</span></td>
+              <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold">${row.sessionPaidStudents}</span></td>
+              <td class="p-3 text-center font-mono font-black text-slate-900">${fmt(gross)}</td>
+              <td class="p-3 text-center font-mono font-extrabold text-amber-800">${row.centerPct}%</td>
+              <td class="p-3 text-center font-mono font-black text-sky-700">${fmt(cShare)}</td>
+              <td class="p-3 text-center font-mono font-black text-emerald-700">${fmt(tShare)}</td>
+              <td class="p-3 text-center">
+                <button type="button" onclick="printTeacherSettlementSheet('${safeT}')" class="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[11px] cursor-pointer">🖨️ تسوية</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+  }
+
+  // Render Supervisors Cash Handover
+  const supBox = document.getElementById('accountingSupervisorsBox');
+  if (supBox) {
+    const sups = data.supervisorsHandover || [];
+    supBox.innerHTML = sups.length === 0
+      ? `<div class="p-4 rounded-2xl bg-slate-50 text-center text-slate-400 font-bold">تظهر هنا تحصيلات المشرفين فور تسجيل أي عملية دفع جديدة.</div>`
+      : sups.map(s => `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-slate-900">${s.supervisor}</div>
+              <div class="text-[10.5px] text-slate-500 font-bold">${s.txCount} إيصال تحصيل</div>
+            </div>
+            <div class="text-left font-mono">
+              <div class="text-xs font-black text-emerald-700">اليوم: ${fmt(s.todayAmount)}</div>
+              <div class="text-[10.5px] font-bold text-slate-600">الإجمالي: ${fmt(s.totalAmount)}</div>
+            </div>
+          </div>
+        `).join('');
+  }
+
+  // Render Recent Financial Ledger Entries
+  const lBody = document.getElementById('accountingLedgerBody');
+  const lBadge = document.getElementById('accountingLedgerCountBadge');
+  const entries = data.recentEntries || [];
+  if (lBadge) lBadge.textContent = `${entries.length} عملية`;
+  if (lBody) {
+    lBody.innerHTML = entries.length === 0
+      ? `<tr><td colspan="7" class="p-6 text-center text-slate-400 font-bold">لا توجد إيصالات مسجلة بعد في هذه الفترة — أي عملية تحصيل بالحصة أو بالشهر تظهر هنا فوراً برقم إيصال رسمي.</td></tr>`
+      : entries.map((e, i) => {
+          const isExp = e.txType === 'expense';
+          const isRef = e.txType === 'refund';
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="p-2.5 font-mono font-bold text-[11px] text-slate-700">${e.receiptNo}</td>
+              <td class="p-2.5">
+                <div class="font-bold text-slate-900">${isExp ? e.notes : `${e.studentName} (#${e.studentCode})`}</div>
+                <div class="text-[10px] text-slate-500">${isExp ? 'مصروف تشغيل إداري' : `${e.subject} (${e.teacher}) • ${e.notes || e.month}`}</div>
+              </td>
+              <td class="p-2.5">
+                <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${isExp ? 'bg-rose-100 text-rose-800' : (isRef ? 'bg-amber-100 text-amber-800' : (e.paymentMode === 'session' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'))}">
+                  ${isExp ? 'مصروفات' : (isRef ? 'استرداد' : (e.paymentMode === 'session' ? `حصة ${e.sessionNum}` : 'شهر 8ح'))}
+                </span>
+              </td>
+              <td class="p-2.5 text-center font-mono font-black ${isExp || isRef ? 'text-rose-600' : 'text-emerald-700'}">${fmt(e.grossAmount)}</td>
+              <td class="p-2.5 text-center font-mono text-[10.5px] text-slate-600">${isExp ? '—' : `${e.centerShare} / ${e.teacherShare}`}</td>
+              <td class="p-2.5 text-[11px] font-bold text-slate-700">${e.collectedBy || '-'}</td>
+              <td class="p-2.5 text-center">
+                ${!isExp ? `<button type="button" onclick='printPaymentReceipt(${JSON.stringify(e).replace(/'/g, "&#39;")})' class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-[10.5px] cursor-pointer">🧾</button>` : ''}
+              </td>
+            </tr>
+          `;
+        }).join('');
+  }
+
+  if (showToastOnDone) showToast('✅ تم تحديث البيانات المحاسبية بنجاح');
+  try { initIcons(); } catch (e) {}
+}
+window.loadAndRenderAccountingDashboard = loadAndRenderAccountingDashboard;
+
+async function submitCenterOperationalExpense() {
+  const notesEl = document.getElementById('accExpenseNotesInput');
+  const amtEl = document.getElementById('accExpenseAmountInput');
+  const notes = (notesEl?.value || '').trim() || 'مصروفات تشغيل السنتر';
+  const amount = Number(amtEl?.value || 0);
+  const month = document.getElementById('accountingMonthSelect')?.value || currentActiveMonth;
+  if (!amount || amount <= 0) {
+    showToast('⚠️ يرجى إدخال مبلغ المصروف أولاً');
+    return;
+  }
+  if (!window.IS_DEMO_MODE) {
+    try {
+      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+      await fetch(`${baseUrl}/api/accounting/expense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes, amount, month, byUser: currentUser?.name || 'الإدارة' })
+      });
+    } catch (e) {}
+  } else {
+    _demoLedgerEntries.unshift({
+      id: 'demo_exp_' + Date.now(),
+      receiptNo: 'EXP-' + String(Date.now()).slice(-5),
+      txType: 'expense',
+      paymentMode: 'expense',
+      grossAmount: amount,
+      centerShare: amount,
+      teacherShare: 0,
+      month,
+      notes,
+      collectedBy: currentUser?.name || 'الإدارة',
+      createdAt: new Date().toISOString()
+    });
+  }
+  if (notesEl) notesEl.value = '';
+  if (amtEl) amtEl.value = '';
+  showToast('✅ تم تسجيل المصروف في الخزينة بنجاح');
+  loadAndRenderAccountingDashboard();
+}
+window.submitCenterOperationalExpense = submitCenterOperationalExpense;
+
+function printTeacherSettlementSheet(teacherName) {
+  if (!_cachedAccountingData) return;
+  const row = (_cachedAccountingData.teachersEnrollmentSheet || []).find(t => t.teacher === teacherName);
+  if (!row) return;
+  const led = (_cachedAccountingData.teachersLedger || []).find(l => l.teacher === teacherName);
+  const gross = (led && led.grossAmount > 0) ? led.grossAmount : row.estimatedGross;
+  const cShare = (led && led.grossAmount > 0) ? led.centerShare : row.estimatedCenterShare;
+  const tShare = (led && led.grossAmount > 0) ? led.teacherShare : row.estimatedTeacherShare;
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const selMonth = document.getElementById('accountingMonthSelect')?.value || currentActiveMonth;
+
+  const w = window.open('', '_blank', 'width=760,height=700');
+  if (!w) return;
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف تسوية حساب ${teacherName}</title>
+    <style>
+      body { font-family: 'Cairo', Tahoma, sans-serif; padding: 28px; color: #0f172a; }
+      .box { border: 2.5px solid #0284c7; border-radius: 18px; padding: 24px; }
+      table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+      th, td { border: 1px solid #cbd5e1; padding: 10px 12px; text-align: center; font-size: 13px; }
+      th { background: #f1f5f9; font-weight: 900; }
+    </style></head><body>
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0284c7;padding-bottom:12px;">
+        <div>
+          <h2 style="margin:0;color:#0369a1;">${cName}</h2>
+          <div style="font-size:13px;color:#475569;font-weight:700;">بيان تسوية مستحقات المدرس ونسبة السنتر • ${selMonth}</div>
+        </div>
+        <div style="font-size:12px;font-weight:700;">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
+      </div>
+      <h3 style="margin:16px 0 6px 0;">الأستاذ / ${row.teacher} (${(row.subjects || []).join(' ، ')})</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>إجمالي الطلاب المقيدين</th>
+            <th>مشتركو الشهر (8 حصص)</th>
+            <th>دفع بالحصة الفردية</th>
+            <th>إجمالي المبلغ المحصل</th>
+            <th>نسبة السنتر (${row.centerPct}%)</th>
+            <th>صافي مستحقات المدرس (${100 - row.centerPct}%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>${row.enrolledCount}</strong></td>
+            <td>${row.monthPaidStudents}</td>
+            <td>${row.sessionPaidStudents}</td>
+            <td><strong>${gross.toLocaleString('ar-EG')} ج.م</strong></td>
+            <td style="color:#0369a1;font-weight:800;">${cShare.toLocaleString('ar-EG')} ج.م</td>
+            <td style="color:#047857;font-weight:900;font-size:15px;">${tShare.toLocaleString('ar-EG')} ج.م</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;margin-top:36px;font-size:13px;font-weight:800;">
+        <div>توقيع المحاسب / الإدارة: ___________________</div>
+        <div>توقيع استلام المدرس: ___________________</div>
+      </div>
+    </div>
+    <script>window.onload=function(){window.print();};<\/script>
+  </body></html>`);
+  w.document.close();
+}
+window.printTeacherSettlementSheet = printTeacherSettlementSheet;
+
+// ---- 2-Hour Active Class Countdown + Early-Warning Consecutive Absence Radar + Honor Certificate ----
+function formatCountdownMs(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function tickActiveSessionCountdowns() {
+  const nodes = document.querySelectorAll('[data-session-timer-start]');
+  if (!nodes.length) return;
+  const mins = Number((window.PRICING_RULES && window.PRICING_RULES.autoAbsentMinutes) || 120);
+  nodes.forEach(el => {
+    const start = Number(el.getAttribute('data-session-timer-start') || 0);
+    if (!start) return;
+    const rem = (start + mins * 60000) - Date.now();
+    el.textContent = rem > 0 ? formatCountdownMs(rem) : 'جاري رصد الغياب التلقائي...';
+  });
+}
+window.tickActiveSessionCountdowns = tickActiveSessionCountdowns;
+
+async function finalizeClassSessionNow(timerKey) {
+  if (!confirm('هل تريد إغلاق هذه الحصة الآن وتسجيل «غائب» تلقائياً لكل طالب لم يُسجل حضوره في هذه المجموعة؟')) return;
+  if (window.IS_DEMO_MODE) {
+    showToast('✅ (وضع تجريبي) تم إغلاق الحصة ورصد الغياب لغير الحاضرين!');
+    return;
+  }
+  try {
+    const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+    const res = await fetch(`${baseUrl}/api/sessions/finalize-absent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: timerKey, byUser: currentUser?.name || 'مشرف' })
+    });
+    const json = await res.json();
+    if (res.ok && json.status === 'success') {
+      if (Array.isArray(json.timers)) window.ACTIVE_SESSION_TIMERS = json.timers;
+      showToast(`✅ تم إغلاق الحصة وتسجيل غياب تلقائي لـ (${json.markedStudents || 0}) طالب!`);
+      fetchLatestStudentsFromCentralServer(true);
+      renderDashboardSmartWidgets();
+    }
+  } catch (e) {
+    showToast('⚠️ تعذر الاتصال بالسيرفر لإغلاق الحصة');
+  }
+}
+window.finalizeClassSessionNow = finalizeClassSessionNow;
+
+function renderDashboardSmartWidgets() {
+  // 1. Active 2-Hour Auto-Absent Session Timers Banner
+  const timerBanner = document.getElementById('activeSessionsTimerBanner');
+  if (timerBanner) {
+    const activeTimers = (window.ACTIVE_SESSION_TIMERS || []).filter(t => t && !t.finalizedAt);
+    const autoMins = Number((window.PRICING_RULES && window.PRICING_RULES.autoAbsentMinutes) || 120);
+    if (activeTimers.length === 0) {
+      timerBanner.classList.add('hidden');
+      timerBanner.innerHTML = '';
+    } else {
+      timerBanner.classList.remove('hidden');
+      timerBanner.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black">⏱️</span>
+            <div>
+              <h4 class="text-sm font-black text-slate-900">حصص نشطة حالياً — عداد الغياب التلقائي الذكي (${autoMins} دقيقة)</h4>
+              <p class="text-[11px] text-amber-900 font-bold">أي طالب لم يُسجل حضوره في المجموعة يُسجل «غائب» تلقائياً بعد مرور ساعتين من دخول زملائه</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+          ${activeTimers.map(t => {
+            const ord = SESSION_ORDINALS_CLIENT[t.sessionIdx] || String(t.sessionIdx + 1);
+            const rem = Math.max(0, (t.startedAt + autoMins * 60000) - Date.now());
+            const safeKey = String(t.key).replace(/'/g, "\\'");
+            return `
+              <div class="p-3 rounded-2xl bg-white border border-amber-300 flex items-center justify-between gap-2 shadow-sm">
+                <div>
+                  <div class="font-black text-slate-900">${t.subject} (${t.teacher}) • ${t.grade}</div>
+                  <div class="text-[11px] text-slate-600 font-bold">${t.month} • الحصة ${ord}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span data-session-timer-start="${t.startedAt}" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 font-mono font-black text-xs border border-amber-300">${formatCountdownMs(rem)}</span>
+                  <button type="button" onclick="finalizeClassSessionNow('${safeKey}')" class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[10.5px] cursor-pointer" title="إغلاق الحصة ورصد الغياب فوراً">إغلاق الآن</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+  }
+
+  // 2. Smart Consecutive / High-Absence Early Warning Radar
+  const radarBox = document.getElementById('atRiskAbsenceRadarBox');
+  if (!radarBox) return;
+  const activeM = currentActiveMonth || 'شهر 11 (نوفمبر)';
+  const risky = [];
+  (allStudents || []).forEach(st => {
+    let maxConsec = 0;
+    let totalAbs = 0;
+    let worstSub = '';
+    Object.entries(st.academicSubjects || {}).forEach(([subName, subObj]) => {
+      const arr = (subObj.months && subObj.months[activeM]) || subObj.sessions || [];
+      let curStreak = 0;
+      arr.forEach(v => {
+        const s = String(v || '').trim();
+        if (!s || s === '_' || s === '-') return;
+        if (s === 'غ' || s === 'غائب' || s === 'غايب' || s === 'غياب') {
+          totalAbs++;
+          curStreak++;
+          if (curStreak > maxConsec) {
+            maxConsec = curStreak;
+            worstSub = `${subName} (${cleanTeacherName(subObj.teacher, subName) || ''})`;
+          }
+        } else {
+          curStreak = 0;
+        }
+      });
+    });
+    if (maxConsec >= 2 || totalAbs >= 3) {
+      risky.push({ st, maxConsec, totalAbs, worstSub });
+    }
+  });
+
+  risky.sort((a, b) => b.maxConsec - a.maxConsec || b.totalAbs - a.totalAbs);
+  const topRisky = risky.slice(0, 6);
+
+  if (topRisky.length === 0) {
+    radarBox.innerHTML = `
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-black">🛡️</span>
+          <div>
+            <h4 class="text-sm font-black text-slate-900">رادار الإنذار المبكر للانقطاع والغياب المتتالي</h4>
+            <p class="text-xs text-emerald-700 font-bold">ممتاز! لا يوجد حالياً طلاب بغياب متتالي حرج في (${activeM}).</p>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  radarBox.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-black border border-rose-200">🚨</span>
+        <div>
+          <h4 class="text-sm font-black text-slate-900 flex items-center gap-2">
+            <span>رادار الإنذار المبكر للانقطاع والغياب المتتالي</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10.5px] font-mono font-bold">${risky.length} طالب يحتاج متابعة</span>
+          </h4>
+          <p class="text-[11px] text-slate-600 font-bold">رصد ذكي للطلاب المتغيبين حصتين متتاليتين أو أكثر لإبلاغ ولي الأمر فوراً قبل الانقطاع</p>
+        </div>
+      </div>
+      <button type="button" onclick="switchTab('analytics'); setTimeout(() => { if (typeof switchAnalyticsLeaderboardTab === 'function') switchAnalyticsLeaderboardTab('followup'); }, 80);" class="px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold text-xs cursor-pointer">عرض الكل ←</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+      ${topRisky.map(item => `
+        <div class="p-3 rounded-2xl bg-white border border-rose-200 flex items-center justify-between gap-2 shadow-sm">
+          <div class="min-w-0">
+            <div class="font-extrabold text-slate-900 truncate cursor-pointer hover:text-rose-700" onclick="openStudentDetailModal('${item.st.code}')">${item.st.name} <span class="font-mono text-sky-700">#${item.st.code}</span></div>
+            <div class="text-[10.5px] text-rose-700 font-bold truncate">غياب ${item.totalAbs} حصص (${item.maxConsec} متتالي) • ${item.worstSub || item.st.grade}</div>
+          </div>
+          <button type="button" onclick="quickWhatsAppSend('${item.st.code}', 'parent')" class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[10.5px] shrink-0 cursor-pointer">📲 إنذار</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+window.renderDashboardSmartWidgets = renderDashboardSmartWidgets;
+
+function printStudentExcellenceCertificate(code, rankNum = 1) {
+  const st = allStudents.find(s => String(s.code).trim() === String(code).trim());
+  if (!st) return;
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const qrSvg = buildQrSvgMarkup(`CERT:${st.code}|CENTER:${cName}`, 3);
+  const w = window.open('', '_blank', 'width=960,height=680');
+  if (!w) {
+    alert('يرجى السماح بالنوافذ المنبثقة لطباعة شهادة التقدير');
+    return;
+  }
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>شهادة تفوق وتقدير - ${st.name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+      @page { size: A4 landscape; margin: 8mm; }
+      body { font-family: 'Cairo', Tahoma, sans-serif; margin: 0; padding: 16px; background: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 92vh; }
+      .cert { width: 275mm; min-height: 185mm; background: linear-gradient(135deg, #ffffff 0%, #fffbeb 55%, #f0f9ff 100%); border: 6px double #d97706; border-radius: 24px; padding: 28px 36px; box-sizing: border-box; text-align: center; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,0.08); display: flex; flex-direction: column; justify-content: space-between; }
+      .inner-border { border: 2px solid #0284c7; border-radius: 18px; padding: 24px 30px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+      @media print { body { background: #fff; padding: 0; min-height: auto; } .cert { box-shadow: none; } }
+    </style></head><body>
+    <div class="cert">
+      <div class="inner-border">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="text-align:right;">
+            <div style="font-size:20px;font-weight:900;color:#0369a1;">${cName}</div>
+            <div style="font-size:12px;color:#64748b;font-weight:800;">لإعداد الأوائل والمتفوقين</div>
+          </div>
+          <div style="font-size:40px;">🏆</div>
+          <div style="text-align:left;font-size:12px;color:#475569;font-weight:800;">
+            <div>التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
+            <div>كود التوثيق: #${st.code}</div>
+          </div>
+        </div>
+
+        <div style="margin: 12px 0;">
+          <div style="display:inline-block;padding:6px 24px;border-radius:999px;background:#fef3c7;border:2px solid #f59e0b;color:#92400e;font-weight:900;font-size:15px;">🌟 شهادة شكر وتقدير وتفوق أكاديمي 🌟</div>
+          <p style="font-size:16px;color:#334155;font-weight:700;margin:16px 0 8px 0;">تتشرف إدارة <strong>${cName}</strong> بمنح هذه الشهادة إلى الطالب/ة المتميز/ة:</p>
+          <div style="font-size:32px;font-weight:900;color:#0f172a;margin:6px 0;padding:6px 24px;border-bottom:3px solid #d97706;display:inline-block;">${st.name}</div>
+          <div style="font-size:15px;color:#0284c7;font-weight:800;margin-top:6px;">الصف الدراسي: ${st.grade || 'الثانوي'}${st.specialization ? ' (' + st.specialization + ')' : ''} • الترتيب بلوحة الشرف: #${rankNum}</div>
+          <p style="font-size:14.5px;color:#475569;font-weight:700;max-width:680px;margin:14px auto 0 auto;line-height:1.8;">
+            تقديراً لالتزامه المثالي بالحضور والانضباط وتفوقه العلمي المشرف في الامتحانات الدورية، مع خالص التمنيات بدوام النجاح والتفوق وحصد أعلى المراتب.
+          </p>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;padding-top:12px;border-top:1px dashed #cbd5e1;">
+          <div style="text-align:center;">
+            <div style="font-size:13px;font-weight:900;color:#0f172a;">المدير العام للسنتر</div>
+            <div style="font-size:14px;font-weight:800;color:#0369a1;margin-top:4px;">م. وفاء ناصر</div>
+          </div>
+          <div style="text-align:center;">${qrSvg}</div>
+          <div style="text-align:center;">
+            <div style="font-size:13px;font-weight:900;color:#0f172a;">إشراف المواد العلمية</div>
+            <div style="font-size:13px;color:#64748b;margin-top:6px;">___________________</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>window.onload=function(){window.print();};<\/script>
+  </body></html>`);
+  w.document.close();
+}
+window.printStudentExcellenceCertificate = printStudentExcellenceCertificate;
+
 
 
 

@@ -241,9 +241,33 @@ class AraijDatabase {
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS financial_ledger (
+        id TEXT PRIMARY KEY,
+        receipt_no TEXT NOT NULL,
+        tx_type TEXT NOT NULL,
+        payment_mode TEXT DEFAULT '',
+        student_code TEXT DEFAULT '',
+        student_name TEXT DEFAULT '',
+        grade TEXT DEFAULT '',
+        subject TEXT DEFAULT '',
+        teacher TEXT DEFAULT '',
+        month TEXT DEFAULT '',
+        session_num INTEGER DEFAULT 0,
+        gross_amount NUMERIC(12,2) DEFAULT 0,
+        center_pct NUMERIC(5,2) DEFAULT 0,
+        center_share NUMERIC(12,2) DEFAULT 0,
+        teacher_share NUMERIC(12,2) DEFAULT 0,
+        collected_by TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        date_str TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_teacher ON enrollments(teacher);
       CREATE INDEX IF NOT EXISTS idx_pg_enrollments_subject ON enrollments(subject);
       CREATE INDEX IF NOT EXISTS idx_pg_attendance_lookup ON attendance(student_code, subject, month);
+      CREATE INDEX IF NOT EXISTS idx_pg_ledger_month ON financial_ledger(month);
+      CREATE INDEX IF NOT EXISTS idx_pg_ledger_teacher ON financial_ledger(teacher);
     `);
   }
 
@@ -325,6 +349,28 @@ class AraijDatabase {
         studentCode TEXT NOT NULL,
         filename TEXT NOT NULL,
         pdfBase64 TEXT NOT NULL,
+        createdAt TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS financial_ledger (
+        id TEXT PRIMARY KEY,
+        receiptNo TEXT NOT NULL,
+        txType TEXT NOT NULL,
+        paymentMode TEXT DEFAULT '',
+        studentCode TEXT DEFAULT '',
+        studentName TEXT DEFAULT '',
+        grade TEXT DEFAULT '',
+        subject TEXT DEFAULT '',
+        teacher TEXT DEFAULT '',
+        month TEXT DEFAULT '',
+        sessionNum INTEGER DEFAULT 0,
+        grossAmount REAL DEFAULT 0,
+        centerPct REAL DEFAULT 0,
+        centerShare REAL DEFAULT 0,
+        teacherShare REAL DEFAULT 0,
+        collectedBy TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        dateStr TEXT DEFAULT '',
         createdAt TEXT
       );
 
@@ -826,6 +872,135 @@ class AraijDatabase {
       } catch (e) { console.error('[DB/SQLite] getSharedReportById error:', e.message); }
     }
     return null;
+  }
+
+  // ---- Financial Ledger Persistence (PostgreSQL + SQLite) ----
+  async addLedgerEntry(entry) {
+    if (!entry || !entry.id) return;
+    const nowIso = entry.createdAt || new Date().toISOString();
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.prepare(`
+          INSERT INTO financial_ledger (
+            id, receiptNo, txType, paymentMode, studentCode, studentName, grade,
+            subject, teacher, month, sessionNum, grossAmount, centerPct,
+            centerShare, teacherShare, collectedBy, notes, dateStr, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO NOTHING
+        `).run(
+          String(entry.id),
+          String(entry.receiptNo || ''),
+          String(entry.txType || 'income'),
+          String(entry.paymentMode || ''),
+          String(entry.studentCode || ''),
+          String(entry.studentName || ''),
+          String(entry.grade || ''),
+          String(entry.subject || ''),
+          String(entry.teacher || ''),
+          String(entry.month || ''),
+          Number(entry.sessionNum || 0),
+          Number(entry.grossAmount || 0),
+          Number(entry.centerPct || 0),
+          Number(entry.centerShare || 0),
+          Number(entry.teacherShare || 0),
+          String(entry.collectedBy || ''),
+          String(entry.notes || ''),
+          String(entry.dateStr || ''),
+          nowIso
+        );
+      } catch (e) { console.error('[DB/SQLite] addLedgerEntry error:', e.message); }
+    }
+    if (this.hasPostgres) {
+      try {
+        await this.pool.query(
+          `INSERT INTO financial_ledger (
+            id, receipt_no, tx_type, payment_mode, student_code, student_name, grade,
+            subject, teacher, month, session_num, gross_amount, center_pct,
+            center_share, teacher_share, collected_by, notes, date_str, created_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW())
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            String(entry.id),
+            String(entry.receiptNo || ''),
+            String(entry.txType || 'income'),
+            String(entry.paymentMode || ''),
+            String(entry.studentCode || ''),
+            String(entry.studentName || ''),
+            String(entry.grade || ''),
+            String(entry.subject || ''),
+            String(entry.teacher || ''),
+            String(entry.month || ''),
+            Number(entry.sessionNum || 0),
+            Number(entry.grossAmount || 0),
+            Number(entry.centerPct || 0),
+            Number(entry.centerShare || 0),
+            Number(entry.teacherShare || 0),
+            String(entry.collectedBy || ''),
+            String(entry.notes || ''),
+            String(entry.dateStr || '')
+          ]
+        );
+      } catch (e) { console.error('[DB/PG] addLedgerEntry error:', e.message); }
+    }
+  }
+
+  async getLedgerEntries(limit = 2000) {
+    const cap = Math.min(Math.max(Number(limit) || 2000, 50), 10000);
+    if (this.hasPostgres) {
+      try {
+        const res = await this.pool.query(
+          `SELECT id, receipt_no AS "receiptNo", tx_type AS "txType", payment_mode AS "paymentMode",
+                  student_code AS "studentCode", student_name AS "studentName", grade, subject, teacher,
+                  month, session_num AS "sessionNum", gross_amount AS "grossAmount", center_pct AS "centerPct",
+                  center_share AS "centerShare", teacher_share AS "teacherShare", collected_by AS "collectedBy",
+                  notes, date_str AS "dateStr", created_at AS "createdAt"
+           FROM financial_ledger
+           ORDER BY created_at DESC
+           LIMIT $1`,
+          [cap]
+        );
+        return res.rows.map(r => ({
+          ...r,
+          sessionNum: Number(r.sessionNum || 0),
+          grossAmount: Number(r.grossAmount || 0),
+          centerPct: Number(r.centerPct || 0),
+          centerShare: Number(r.centerShare || 0),
+          teacherShare: Number(r.teacherShare || 0)
+        }));
+      } catch (e) { console.error('[DB/PG] getLedgerEntries error:', e.message); }
+    }
+    if (this.hasSqlite) {
+      try {
+        const rows = this.sqlite.prepare(`
+          SELECT id, receiptNo, txType, paymentMode, studentCode, studentName, grade,
+                 subject, teacher, month, sessionNum, grossAmount, centerPct,
+                 centerShare, teacherShare, collectedBy, notes, dateStr, createdAt
+          FROM financial_ledger
+          ORDER BY rowid DESC
+          LIMIT ?
+        `).all(cap);
+        return rows.map(r => ({
+          ...r,
+          sessionNum: Number(r.sessionNum || 0),
+          grossAmount: Number(r.grossAmount || 0),
+          centerPct: Number(r.centerPct || 0),
+          centerShare: Number(r.centerShare || 0),
+          teacherShare: Number(r.teacherShare || 0)
+        }));
+      } catch (e) { console.error('[DB/SQLite] getLedgerEntries error:', e.message); }
+    }
+    return [];
+  }
+
+  async deleteLedgerEntry(id) {
+    const cleanId = String(id || '').trim();
+    if (!cleanId) return;
+    if (this.hasSqlite) {
+      try { this.sqlite.prepare('DELETE FROM financial_ledger WHERE id = ?').run(cleanId); } catch (e) {}
+    }
+    if (this.hasPostgres) {
+      try { await this.pool.query('DELETE FROM financial_ledger WHERE id = $1', [cleanId]); } catch (e) {}
+    }
   }
 }
 
