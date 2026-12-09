@@ -73,7 +73,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v8.1.0') {
+            if (k !== 'araij-manager-v8.1.1') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -917,7 +917,7 @@
               <span class="hidden lg:inline">مزامنة فورية</span>
             </button>
 
-            <button onclick="installPWAApp()" id="btnPwaInstall" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-md shadow-indigo-600/20 text-xs font-bold transition-all flex items-center gap-1 active:scale-95" title="تثبيت التطبيق على الموبايل">
+            <button onclick="installPWAApp()" id="btnPwaInstall" class="hidden sm:flex p-2 sm:px-3 sm:py-1.5 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-md shadow-indigo-600/20 text-xs font-bold transition-all items-center gap-1 active:scale-95" title="تثبيت التطبيق على الموبايل">
               <i data-lucide="download" class="w-3.5 h-3.5"></i>
               <span class="hidden xl:inline">تثبيت التطبيق</span>
             </button>
@@ -3890,15 +3890,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261207_v810"></script>
-  <script src="app.js?v=20261207_v810"></script>
+  <script src="data.js?v=20261209_v811"></script>
+  <script src="app.js?v=20261209_v811"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Seamless Background Update (NO forced mid-session reload!)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261207_v810')
+        navigator.serviceWorker.register('./sw.js?v=20261209_v811')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

@@ -1533,13 +1533,9 @@ function applyRolePermissions() {
   }
 
   if (sheetsStatusBtn) {
-    if (isMasterAdmin) {
-      sheetsStatusBtn.classList.remove('hidden');
-      sheetsStatusBtn.style.display = '';
-    } else {
-      sheetsStatusBtn.classList.add('hidden');
-      sheetsStatusBtn.style.display = 'none';
-    }
+    // Always keep redundant Sheets text pill hidden on mobile/tablet so header never crowds (accessible via sync settings button)
+    sheetsStatusBtn.classList.add('hidden');
+    sheetsStatusBtn.style.display = 'none';
   }
 }
 
@@ -4710,9 +4706,9 @@ function updateOfflineVaultUI() {
   if (!badge || !dot || !txt) return;
 
   if (window.IS_DEMO_MODE) {
-    badge.className = 'px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+    badge.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
     dot.className = 'w-2 h-2 rounded-full bg-sky-500 shrink-0';
-    txt.textContent = 'وضع تجريبي ⚡';
+    txt.textContent = 'تجريبي ⚡';
     return;
   }
 
@@ -4720,29 +4716,29 @@ function updateOfflineVaultUI() {
   const isOnline = navigator.onLine;
 
   if (_isFlushingOfflineQueue) {
-    badge.className = 'px-2.5 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer';
+    badge.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer';
     dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping shrink-0';
-    txt.textContent = `جاري رفع ${qCount} عملية...`;
+    txt.textContent = `مزامنة (${qCount})...`;
     return;
   }
 
   if (qCount > 0) {
-    badge.className = 'px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm';
+    badge.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm';
     dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
-    txt.textContent = isOnline ? `📦 بانتظار الرفع: ${qCount}` : `📴 محفوظ أوفلاين: ${qCount}`;
+    txt.textContent = isOnline ? `📦 رفع (${qCount})` : `📴 محفوظ (${qCount})`;
     return;
   }
 
   if (!isOnline) {
-    badge.className = 'px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+    badge.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
     dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
-    txt.textContent = '📴 يعمل أوفلاين 100%';
+    txt.textContent = 'أوفلاين 📴';
     return;
   }
 
-  badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+  badge.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
   dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-  txt.textContent = 'متصل (توفير الباقة) ⚡';
+  txt.textContent = 'متصل ⚡';
 }
 window.updateOfflineVaultUI = updateOfflineVaultUI;
 
