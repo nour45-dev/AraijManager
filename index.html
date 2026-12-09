@@ -73,7 +73,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v8.0.1') {
+            if (k !== 'araij-manager-v8.1.0') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -899,14 +899,19 @@
                 <h1 id="headerCenterTitle" class="text-sm sm:text-lg md:text-xl font-black tracking-tight text-sky-800 truncate" style="color: #0369a1 !important;">
                   سنتر الأرائج التعليمي
                 </h1>
-                <span class="hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0">PRO v7</span>
+                <span class="hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0">PRO v8.1</span>
               </div>
-              <p id="headerCenterSubtitle" class="text-[11px] text-slate-500 font-semibold hidden sm:block truncate">لإعداد الأوائل • نظام المتابعة والتسجيل وكشوف الحضور</p>
+              <p id="headerCenterSubtitle" class="text-[11px] text-slate-500 font-semibold hidden sm:block truncate">لإعداد الأوائل • يعمل أوفلاين 100% ومزامنة سحابية موفرة للباقة</p>
             </div>
           </div>
 
           <!-- Current User Info & Action Buttons -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button type="button" id="offlineVaultBadge" onclick="onOfflineVaultBadgeClick()" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer" title="خزنة الأوفلاين الذكية وحالة المزامنة وتوفير الباقة">
+              <span id="offlineVaultDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+              <span id="offlineVaultText" class=" whitespace-nowrap">متصل ⚡</span>
+            </button>
+
             <button onclick="triggerUniversalSync(false)" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95" title="مزامنة وتحديث البيانات لحظياً بين كافة الأجهزة والسحابة">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="navPullIcon"></i>
               <span class="hidden lg:inline">مزامنة فورية</span>
@@ -922,7 +927,7 @@
               <span class="hidden xl:inline">مسح QR</span>
             </button>
 
-            <button onclick="openSheetsSyncModal()" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer" title="حالة الربط المباشر اللحظي عبر ريلوي (Railway Live Sync)">
+            <button onclick="openSheetsSyncModal()" class="hidden sm:flex p-2 sm:px-3 sm:py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all items-center gap-1.5 active:scale-95 cursor-pointer" title="حالة الربط المباشر اللحظي عبر ريلوي (Railway Live Sync)">
               <span id="railwayStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
               <span id="railwayStatusBadgeText" class="hidden xl:inline">متصل سحابياً ⚡</span>
             </button>
@@ -1689,8 +1694,13 @@
 
             <div class="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-2 text-xs text-emerald-300">
               <i data-lucide="check-circle" class="w-4 h-4"></i>
-              <span>انقر على مربع الحصة لتسجيل الحضور، الغياب، أو كتابة درجة الامتحان (مثل 10/10).</span>
+              <span>انقر على اسم الطالب لعرض ملفه وتعديل بياناته، أو انقر على مربع الحصة للرصد.</span>
             </div>
+          </div>
+
+          <!-- Live Group Attendance & Absence Summary Bar -->
+          <div id="matrixAttendanceStatsBar" class="p-3.5 rounded-2xl bg-gradient-to-l from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-sm space-y-2.5 text-xs">
+            <!-- Populated dynamically by renderAttendanceMatrix() -->
           </div>
 
           <!-- Matrix Table -->
@@ -2420,7 +2430,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: COMPREHENSIVE STUDENT & PARENT REPORT CARD + WHATSAPP -->
   <!-- ============================================================ -->
-  <div id="parentReportModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+  <div id="parentReportModal" class="fixed inset-0 z-[112] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="relative w-full max-w-4xl bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col">
       
       <!-- Modal Header -->
@@ -2632,28 +2642,32 @@
   <!-- ============================================================ -->
   <!-- MODAL: DETAILED STUDENT ACADEMIC PROFILE -->
   <!-- ============================================================ -->
-  <div id="studentDetailModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-    <div class="relative w-full max-w-3xl bg-slate-900 rounded-3xl border border-slate-700 shadow-2xl overflow-hidden my-6 max-h-[90vh] flex flex-col">
+  <div id="studentDetailModal" class="fixed inset-0 z-[105] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative w-full max-w-3xl bg-slate-900 rounded-3xl border border-slate-700 shadow-2xl overflow-hidden my-3 sm:my-6 max-h-[92vh] flex flex-col">
       
-      <div class="px-6 py-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-sky-600 flex items-center justify-center text-white font-bold" id="detailStudentAvatar">
+      <div class="px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-sky-600 flex items-center justify-center text-white font-bold shrink-0" id="detailStudentAvatar">
             ط
           </div>
-          <div>
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span id="detailStudentName" class="text-slate-900 font-extrabold" style="color: #0f172a !important;">-</span>
-              <span id="detailStudentCodeBadge" class="text-xs px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-mono font-bold border border-sky-200">-</span>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+              <span id="detailStudentName" class="text-slate-900 font-extrabold truncate" style="color: #0f172a !important;">-</span>
+              <span id="detailStudentCodeBadge" class="text-xs px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-mono font-bold border border-sky-200 shrink-0">-</span>
             </h3>
-            <p class="text-xs text-slate-500 font-medium" id="detailStudentSub">-</p>
+            <p class="text-xs text-slate-500 font-medium truncate" id="detailStudentSub">-</p>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button onclick="closeStudentDetailModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border border-slate-700">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="openEditStudentModalFromDetail()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold flex items-center gap-1 shadow-sm transition-all cursor-pointer active:scale-95" title="تعديل بيانات الطالب والمواد">
+            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+            <span>تعديل</span>
+          </button>
+          <button onclick="closeStudentDetailModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer border border-slate-700">
             <i data-lucide="arrow-right" class="w-4 h-4 text-sky-400"></i>
             <span>رجوع</span>
           </button>
-          <button onclick="closeStudentDetailModal()" class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
+          <button onclick="closeStudentDetailModal()" class="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
@@ -2707,34 +2721,34 @@
         </div>
       </div>
 
-      <div class="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <button id="openReportFromDetailBtn" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+      <div class="p-3.5 sm:p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="openEditFromDetailBtn" type="button" onclick="openEditStudentModalFromDetail()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95">
+            <i data-lucide="edit-3" class="w-4 h-4"></i>
+            <span>تعديل البيانات</span>
+          </button>
+          <button id="openReportFromDetailBtn" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
             <i data-lucide="file-text" class="w-4 h-4"></i>
             <span>التقرير الشامل</span>
           </button>
-          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'parent')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'parent')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
             <i data-lucide="send" class="w-3.5 h-3.5"></i>
             <span>واتساب ولي الأمر</span>
           </button>
-          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'student')" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+          <button type="button" onclick="quickWhatsAppSend(activeDetailStudentCode, 'student')" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
             <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
             <span>واتساب الطالب</span>
           </button>
-          <button type="button" onclick="openStudentQrCardModal(activeDetailStudentCode)" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md">
+          <button type="button" onclick="openStudentQrCardModal(activeDetailStudentCode)" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
             <i data-lucide="qr-code" class="w-4 h-4"></i>
             <span>🎫 كارنيه QR</span>
           </button>
-          <button id="openEditFromDetailBtn" onclick="openEditStudentModalFromDetail()" class="px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 font-bold text-xs flex items-center gap-1.5 border border-amber-500/30">
-            <i data-lucide="edit-3" class="w-4 h-4"></i>
-            <span>تعديل البيانات / مسح الرقم</span>
-          </button>
-          <button id="deleteFromDetailBtn" onclick="confirmDeleteStudentFromDetail()" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-bold text-xs flex items-center gap-1.5 border border-rose-500/30">
+          <button id="deleteFromDetailBtn" type="button" onclick="confirmDeleteStudentFromDetail()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-xs flex items-center gap-1.5 border border-rose-200 cursor-pointer">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
             <span>حذف</span>
           </button>
         </div>
-        <button onclick="closeStudentDetailModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">إغلاق</button>
+        <button onclick="closeStudentDetailModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">إغلاق</button>
       </div>
 
     </div>
@@ -2743,7 +2757,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: EDIT STUDENT (FULL DATA, SUBJECTS & TEACHERS) -->
   <!-- ============================================================ -->
-  <div id="editStudentModal" class="fixed inset-0 z-[100] bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto pb-20 sm:pb-6">
+  <div id="editStudentModal" class="fixed inset-0 z-[110] bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto pb-20 sm:pb-6">
     <div class="relative w-full max-w-2xl bg-white rounded-3xl border border-slate-200 shadow-2xl my-auto max-h-[86vh] sm:max-h-[90vh] flex flex-col overflow-hidden text-slate-800">
       
       <!-- Modal Header -->
@@ -2864,7 +2878,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: SESSION ATTENDANCE & GRADE RECORDER -->
   <!-- ============================================================ -->
-  <div id="sessionGradeModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="sessionGradeModal" class="fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="relative w-full max-w-sm bg-slate-900 rounded-3xl border border-slate-700 p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div>
@@ -2905,7 +2919,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: OPEN NEW CENTER MONTH (شهور الحضور) -->
   <!-- ============================================================ -->
-  <div id="newMonthModal" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="newMonthModal" class="fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="relative w-full max-w-sm bg-slate-900 rounded-3xl border border-slate-700 p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
@@ -3063,7 +3077,7 @@
   <!-- ============================================================ -->
   <!-- MODAL: BULK SESSION ATTENDANCE & GRADES RECORDER (40+ STUDENTS) -->
   <!-- ============================================================ -->
-  <div id="bulkSessionModal" class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+  <div id="bulkSessionModal" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="relative w-full max-w-4xl bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden my-auto max-h-[95vh] h-full sm:h-auto flex flex-col">
       
       <!-- Modal Header -->
@@ -3214,6 +3228,41 @@
               </button>
             </div>
           </div>
+
+          <!-- LIVE ATTENDANCE & ABSENCE COUNTER CARDS (ALWAYS VISIBLE AT TOP OF BULK MODAL) -->
+          <div id="bulkTopLiveStatsBar" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div class="p-2.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between shadow-sm">
+              <div>
+                <div class="text-[10.5px] font-bold text-slate-500">👥 إجمالي المجموعة</div>
+                <div class="text-base font-black text-slate-900 font-mono" id="bulkTopStatTotal">0</div>
+              </div>
+              <span class="text-xs font-extrabold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">طالب</span>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between shadow-sm">
+              <div>
+                <div class="text-[10.5px] font-extrabold text-emerald-800">✅ عدد الحضور</div>
+                <div class="text-base font-black text-emerald-700 font-mono" id="bulkTopStatPresent">0</div>
+              </div>
+              <span id="bulkTopStatPct" class="text-[11px] font-black font-mono px-2 py-0.5 rounded-lg bg-emerald-600 text-white">0%</span>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between shadow-sm">
+              <div>
+                <div class="text-[10.5px] font-extrabold text-rose-800">❌ عدد الغياب</div>
+                <div class="text-base font-black text-rose-700 font-mono" id="bulkTopStatAbsent">0</div>
+              </div>
+              <span id="bulkTopStatAbsentPct" class="text-[11px] font-black font-mono px-2 py-0.5 rounded-lg bg-rose-600 text-white">0%</span>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between shadow-sm">
+              <div>
+                <div class="text-[10.5px] font-extrabold text-amber-800">⏳ بدون رصد</div>
+                <div class="text-base font-black text-amber-700 font-mono" id="bulkTopStatUnmarked">0</div>
+              </div>
+              <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-amber-200/70 text-amber-900">متبقي</span>
+            </div>
+          </div>
         </div>
 
         <!-- Students Checklist Table Container -->
@@ -3237,11 +3286,12 @@
       </div>
 
       <!-- Modal Footer (Sticky Pinned at Bottom) -->
-      <div class="sticky bottom-0 z-30 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        <div class="flex items-center gap-3 sm:gap-4 text-slate-600 font-bold">
-          <span>الإجمالي: <strong id="bulkStatTotal" class="text-slate-900 font-mono">0</strong></span>
-          <span class="text-emerald-600">حاضر: <strong id="bulkStatPresent" class="font-mono">0</strong></span>
-          <span class="text-rose-600">غائب: <strong id="bulkStatAbsent" class="font-mono">0</strong></span>
+      <div class="sticky bottom-0 z-30 px-3 sm:px-6 py-3 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5 font-extrabold">
+          <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 border border-slate-200">👥 الإجمالي: <strong id="bulkStatTotal" class="font-mono">0</strong></span>
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">✅ حاضر: <strong id="bulkStatPresent" class="font-mono">0</strong></span>
+          <span class="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-800 border border-rose-200">❌ غائب: <strong id="bulkStatAbsent" class="font-mono">0</strong></span>
+          <span class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">⏳ غير مرصود: <strong id="bulkStatUnmarked" class="font-mono">0</strong></span>
         </div>
 
         <div class="flex items-center gap-2">
@@ -3722,7 +3772,7 @@
   </nav>
 
   <!-- MODAL: STUDENT QR ID CARD -->
-  <div id="qrIdCardModal" class="fixed inset-0 z-[110] bg-slate-900/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+  <div id="qrIdCardModal" class="fixed inset-0 z-[112] bg-slate-900/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
     <div class="relative w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden text-slate-900">
       <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">🎫 كارنيه الطالب الذكي (QR ID)</h3>
@@ -3840,15 +3890,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261201_v801"></script>
-  <script src="app.js?v=20261201_v801"></script>
+  <script src="data.js?v=20261207_v810"></script>
+  <script src="app.js?v=20261207_v810"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Seamless Background Update (NO forced mid-session reload!)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261201_v801')
+        navigator.serviceWorker.register('./sw.js?v=20261207_v810')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

@@ -1057,10 +1057,15 @@ document.addEventListener('DOMContentLoaded', () => {
   try { updateSheetsStatusIndicator(); } catch (e) {}
   try { initCenterSettingsPanel(); } catch (e) {}
   try { fetchAndApplyCenterSettings(); } catch (e) {}
+  try { loadLocalOfflineSessionTimers(); } catch (e) {}
+  try { updateOfflineVaultUI(); } catch (e) {}
+  try { hydrateFromAraijOfflineVault(); } catch (e) {}
   try { initLiveRailwaySync(); } catch (e) {}
   
-  // Instant fetch from Railway Central Server on startup (< 300ms)
-  try { fetchLatestStudentsFromCentralServer(false); } catch (e) {}
+  // Instant fetch from Railway Central Server on startup when online (< 300ms, gzip + delta version check)
+  if (navigator.onLine) {
+    try { fetchLatestStudentsFromCentralServer(true); } catch (e) {}
+  }
 
   // Restore last active tab seamlessly after reload (without resetting to dashboard)
   try {
@@ -1076,6 +1081,11 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => {
     try { if (typeof tickActiveSessionCountdowns === 'function') tickActiveSessionCountdowns(); } catch (e) {}
   }, 1000);
+
+  // Offline-capable 30-second sweep for 2-hour auto-absent session timers
+  setInterval(() => {
+    try { if (typeof checkClientOfflineAutoAbsentTimers === 'function') checkClientOfflineAutoAbsentTimers(); } catch (e) {}
+  }, 30000);
 });
 
 
@@ -3007,6 +3017,95 @@ function onMatrixSubjectChange() {
   renderAttendanceMatrix();
 }
 
+let _selectedMatrixStatsSessionIdx = null;
+
+function setMatrixStatsSessionIdx(idx) {
+  _selectedMatrixStatsSessionIdx = idx;
+  renderAttendanceMatrix();
+}
+window.setMatrixStatsSessionIdx = setMatrixStatsSessionIdx;
+
+function renderMatrixAttendanceStatsBar(students, subject, month) {
+  const bar = document.getElementById('matrixAttendanceStatsBar');
+  if (!bar) return;
+  const total = students.length;
+  if (total === 0) {
+    bar.innerHTML = `<div class="text-center text-slate-500 font-bold py-1">لا يوجد طلاب في الفلتر الحالي لعرض إحصائيات الحضور والغياب.</div>`;
+    return;
+  }
+
+  // Compute present / absent / unmarked for each of the 8 sessions
+  const perSession = [0, 1, 2, 3, 4, 5, 6, 7].map(sIdx => {
+    let p = 0, a = 0, u = 0;
+    students.forEach(st => {
+      const sessions = getStudentSubjectMonthSessions(st, subject, month);
+      const val = String(sessions[sIdx] || '').trim();
+      if (!val || val === '-') u++;
+      else if (val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب' || val === '0') a++;
+      else p++;
+    });
+    return { sIdx, present: p, absent: a, unmarked: u, recorded: p + a };
+  });
+
+  // Auto-pick the latest session with recorded attendance if user hasn't explicitly clicked one
+  let activeIdx = _selectedMatrixStatsSessionIdx;
+  if (activeIdx === null || activeIdx < 0 || activeIdx > 7) {
+    activeIdx = 0;
+    for (let i = 7; i >= 0; i--) {
+      if (perSession[i].recorded > 0) { activeIdx = i; break; }
+    }
+  }
+  const cur = perSession[activeIdx] || perSession[0];
+  const pct = total > 0 ? Math.round((cur.present / total) * 100) : 0;
+  const absPct = total > 0 ? Math.round((cur.absent / total) * 100) : 0;
+
+  bar.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="font-extrabold text-slate-800 flex items-center gap-1.5">
+        <span>📊 ملخص الحضور والغياب للمجموعة (${month}):</span>
+      </div>
+      <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+        ${perSession.map(ps => {
+          const isSel = ps.sIdx === activeIdx;
+          const cls = isSel
+            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+            : (ps.recorded > 0 ? 'bg-white text-slate-800 border-emerald-300 hover:bg-emerald-50' : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200');
+          return `<button type="button" onclick="setMatrixStatsSessionIdx(${ps.sIdx})" class="px-2.5 py-1 rounded-xl border text-[11px] font-extrabold whitespace-nowrap transition-all cursor-pointer ${cls}">حصة ${ps.sIdx + 1}${ps.recorded > 0 ? ` (${ps.present}✓/${ps.absent}غ)` : ''}</button>`;
+        }).join('')}
+      </div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+      <div class="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-bold text-slate-500">👥 إجمالي الطلاب</div>
+          <div class="text-base font-black text-slate-900 font-mono">${total}</div>
+        </div>
+        <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">حصة ${activeIdx + 1}</span>
+      </div>
+      <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-extrabold text-emerald-800">✅ عدد الحضور</div>
+          <div class="text-base font-black text-emerald-700 font-mono">${cur.present}</div>
+        </div>
+        <span class="text-[11px] font-black font-mono px-2 py-0.5 rounded-lg bg-emerald-600 text-white">${pct}%</span>
+      </div>
+      <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-extrabold text-rose-800">❌ عدد الغياب</div>
+          <div class="text-base font-black text-rose-700 font-mono">${cur.absent}</div>
+        </div>
+        <span class="text-[11px] font-black font-mono px-2 py-0.5 rounded-lg bg-rose-600 text-white">${absPct}%</span>
+      </div>
+      <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+        <div>
+          <div class="text-[10.5px] font-extrabold text-amber-800">⏳ لم يُرصد بعد</div>
+          <div class="text-base font-black text-amber-700 font-mono">${cur.unmarked}</div>
+        </div>
+        <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-amber-200/70 text-amber-900">متبقي</span>
+      </div>
+    </div>
+  `;
+}
 function renderAttendanceMatrix() {
   const tbody = document.getElementById('attendanceMatrixTableBody');
   if (!tbody) return;
@@ -3036,6 +3135,8 @@ function renderAttendanceMatrix() {
     });
   }
 
+  renderMatrixAttendanceStatsBar(students, subject, currentActiveMonth);
+
   if (students.length === 0) {
     tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-slate-400">لا يوجد طلاب مطابقين للبحث والفلاتر المحددة.</td></tr>`;
     return;
@@ -3052,9 +3153,14 @@ function renderAttendanceMatrix() {
       <tr class="hover:bg-slate-50 transition-colors">
         <td class="p-3 text-center text-slate-400">${idx + 1}</td>
         <td class="p-3 text-center font-mono font-bold text-sky-700">#${st.code}</td>
-        <td class="p-3 font-bold text-slate-900 cursor-pointer hover:text-sky-700" style="color: #0f172a !important;" onclick="openStudentDetailModal('${st.code}')">
-          <div class="font-bold text-slate-900" style="color: #0f172a !important;">${st.name}</div>
-          <div class="text-[10px] text-slate-500">${subData.teacher || 'مدرس المادة'}</div>
+        <td class="p-3 font-bold text-slate-900">
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="cursor-pointer hover:text-sky-700 min-w-0" onclick="openStudentDetailModal('${st.code}')">
+              <div class="font-bold text-slate-900 truncate" style="color: #0f172a !important;">${st.name}</div>
+              <div class="text-[10px] text-slate-500 truncate">${subData.teacher || 'مدرس المادة'}</div>
+            </div>
+            <button type="button" onclick="openEditStudentModalDirect('${st.code}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold shrink-0 cursor-pointer" title="تعديل بيانات الطالب">✏️ تعديل</button>
+          </div>
         </td>
         <td class="p-3 text-slate-400">${st.specialization || 'عام'}</td>
         ${[0, 1, 2, 3, 4, 5, 6, 7].map(sIdx => {
@@ -3326,15 +3432,31 @@ function applySessionValue(code, subject, sessionIdx, val, month = null) {
   rebuildStudentSummaries(student);
   saveStudentOverride(student, true);
 
+  const subDataForSync = getEnrolledSubjectData(student.academicSubjects, subject);
+  const teacherForSync = subDataForSync?.teacher || '';
+  try {
+    if (typeof ensureClientLocalSessionTimer === 'function') {
+      ensureClientLocalSessionTimer(student.grade, subject, teacherForSync, m, sessionIdx, val);
+    }
+  } catch (e) {}
+
   // 1. Send to Google Sheets (session log + update if no central server)
   syncToGoogleSheets('mark_session', { code, subject, sessionIdx, value: val, month: m, byUser: uName });
   if (!getRailwayServerUrl()) {
     syncToGoogleSheets('update_student', { student: student }, true);
   }
 
-  // 2. Send to Live Railway Server for 0ms multi-device broadcast (Railway also forwards update_student to Google Sheets)
-  sendToLanServer('update_student', { student });
-  sendToRailwayServer('update_student', { student: student });
+  // 2. Ultra-Data-Saver Atomic Cell Sync (~140 bytes instead of full student JSON!)
+  const cellPayload = {
+    code: student.code,
+    subject,
+    teacher: teacherForSync,
+    month: m,
+    sessionIdx,
+    value: val
+  };
+  sendToLanServer('update_session_cell', cellPayload);
+  sendToRailwayServer('update_session_cell', cellPayload);
 
   // 3. Log to Audit Trail Sheet (سجل العمليات والرقابة)
   logActivity('رصد حضور طالب', `رصد (${val || 'تفريغ'}) للحصة ${sessionIdx + 1} (${m}) لمادة "${subject}"`, student.code, student.name, {
@@ -3559,10 +3681,14 @@ function handleSaveEditStudent(e) {
         const preservedMonths = (oldSub && oldSub.months && typeof oldSub.months === 'object')
           ? JSON.parse(JSON.stringify(oldSub.months))
           : {};
+        const preservedPaidMonths = (oldSub && oldSub.paidMonths && typeof oldSub.paidMonths === 'object')
+          ? JSON.parse(JSON.stringify(oldSub.paidMonths))
+          : {};
         updatedAcademicSubjects[canon] = {
           teacher: teacher,
           sessions: (oldSub && Array.isArray(oldSub.sessions) && oldSub.sessions.length > 0) ? [...oldSub.sessions] : ["", "", "", "", "", "", "", ""],
-          months: preservedMonths
+          months: preservedMonths,
+          paidMonths: preservedPaidMonths
         };
       } else {
         // Explicitly unchecked: remove this subject and all its naming variants
@@ -3601,6 +3727,12 @@ function handleSaveEditStudent(e) {
   // If student detail modal was viewing this student, refresh it with latest data
   if (activeDetailStudentCode && String(activeDetailStudentCode) === String(student.code)) {
     openStudentDetailModal(student.code, false);
+  }
+
+  // If bulk session modal is currently open, refresh its student rows so edited details reflect immediately
+  const openBulkEl = document.getElementById('bulkSessionModal');
+  if (openBulkEl && !openBulkEl.classList.contains('hidden')) {
+    try { renderBulkStudentsList(); } catch (e) {}
   }
 
   // Refresh data view based on user's current active tab without kicking them out
@@ -3716,25 +3848,47 @@ function syncWithCentralServer(action, payload) {
 }
 
 
-async function fetchLatestStudentsFromCentralServer(isSilent = false) {
+let _lastServerDataVersion = Number(localStorage.getItem('araij_last_server_data_version') || 0) || 0;
+let _lastFocusVersionCheckAt = 0;
+
+async function fetchLatestStudentsFromCentralServer(isSilent = false, forceFull = false) {
   if (window.IS_DEMO_MODE) {
     if (!isSilent) showToast('النسخة التجريبية تعمل ببيانات افتراضية معزولة 100% ⚡');
     return;
   }
+  if (!navigator.onLine) {
+    if (!isSilent) {
+      const qLen = getOfflineSyncQueue().length;
+      showToast(`📴 وضع الأوفلاين نشط — بيانات الطلاب (${allStudents.length}) محفوظة على الهاتف${qLen ? ` وبانتظار الرفع (${qLen} عملية)` : ''}`);
+    }
+    return;
+  }
   try {
     const srv = getRailwayServerUrl();
+    const useDeltaVersion = !forceFull && _lastServerDataVersion > 0 && Array.isArray(allStudents) && allStudents.length > 0;
+    const verParam = useDeltaVersion ? `&sinceVersion=${encodeURIComponent(_lastServerDataVersion)}` : '';
     let url;
     if (srv) {
-      url = `${srv}/api/get_students?t=${Date.now()}`;
+      url = `${srv}/api/get_students?t=${Date.now()}${verParam}`;
     } else {
       const host = window.location.hostname || '192.168.1.23';
       const port = window.location.port || '8080';
-      url = `http://${host}:${port}/api/get_students?t=${Date.now()}`;
+      url = `http://${host}:${port}/api/get_students?t=${Date.now()}${verParam}`;
     }
 
     const res = await fetch(url, { cache: 'no-store' });
     if (res.ok) {
       const rawData = await res.json();
+      if (rawData && (rawData.status === 'not_modified' || rawData.status === 'offline')) {
+        if (rawData.status === 'not_modified' && !isSilent) {
+          showToast('⚡ البيانات متطابقة ومحدثة بالكامل (0 استهلاك للباقة)');
+        }
+        return;
+      }
+      if (rawData && rawData.dataVersion) {
+        _lastServerDataVersion = Number(rawData.dataVersion) || _lastServerDataVersion;
+        try { safeSetLocalStorage('araij_last_server_data_version', String(_lastServerDataVersion)); } catch (e) {}
+      }
       const serverStudents = Array.isArray(rawData) ? rawData : (rawData && Array.isArray(rawData.students) ? rawData.students : []);
       if (serverStudents.length > 0) {
         window.STUDENTS_DATA = serverStudents;
@@ -3790,8 +3944,8 @@ async function fetchLatestStudentsFromCentralServer(isSilent = false) {
         });
 
         try {
-          localStorage.setItem('araij_students_overrides', JSON.stringify(overridesMap));
-          localStorage.setItem('araij_full_students_db', JSON.stringify(merged));
+          safeSetLocalStorage('araij_students_overrides', JSON.stringify(overridesMap));
+          safeSetLocalStorage('araij_full_students_db', JSON.stringify(merged));
         } catch(e) {}
 
         allStudents = merged.filter(s => {
@@ -3829,6 +3983,7 @@ async function fetchLatestStudentsFromCentralServer(isSilent = false) {
         applyFilters();
         updateKPIStats();
         renderAttendanceMatrix();
+        try { if (typeof AraijOfflineVault !== 'undefined') AraijOfflineVault.saveStudentsSnapshot(allStudents); } catch (e) {}
 
         if (!isSilent) {
           showToast('⚡ تم تحديث ومزامنة أحدث البيانات من السيرفر بنجاح!');
@@ -3841,15 +3996,28 @@ async function fetchLatestStudentsFromCentralServer(isSilent = false) {
 }
 
 
-// Auto sync polling every 30 seconds (not 6s — too heavy on re-renders)
+// Ultra-Data-Saver Fallback Check: ONLY runs every 2 minutes if WebSocket is disconnected while online (uses 60-byte ?sinceVersion= check!)
 setInterval(() => {
-  fetchLatestStudentsFromCentralServer(true);
-}, 30000);
+  if (navigator.onLine && !_isRailwayConnected) {
+    fetchLatestStudentsFromCentralServer(true);
+  }
+}, 120000);
 
 
-// Also sync on window focus / tab switch
+// Throttled version check on window focus (at most once per 60s when online, 60 bytes if unchanged)
 window.addEventListener('focus', () => {
-  fetchLatestStudentsFromCentralServer(true);
+  if (!navigator.onLine) {
+    try { updateOfflineVaultUI(); } catch (e) {}
+    return;
+  }
+  if (getOfflineSyncQueue().length > 0) {
+    flushOfflineSyncQueue();
+  }
+  const now = Date.now();
+  if (now - _lastFocusVersionCheckAt > 60000) {
+    _lastFocusVersionCheckAt = now;
+    fetchLatestStudentsFromCentralServer(true);
+  }
 });
 
 function saveStudentOverride(student, skipSync = false) {
@@ -3889,11 +4057,14 @@ function saveStudentOverride(student, skipSync = false) {
   overrides[student.code] = overrides[student.code]
     ? mergeStudentClientDeep(overrides[student.code], student, !!student._explicitSubjectEdit)
     : student;
-  localStorage.setItem('araij_students_overrides', JSON.stringify(overrides));
+  safeSetLocalStorage('araij_students_overrides', JSON.stringify(overrides));
 
-  // 4. Save full db
+  // 4. Save full db to localStorage + unlimited IndexedDB Offline Vault
   try {
-    localStorage.setItem('araij_full_students_db', JSON.stringify(allStudents));
+    safeSetLocalStorage('araij_full_students_db', JSON.stringify(allStudents));
+    if (typeof AraijOfflineVault !== 'undefined') {
+      AraijOfflineVault.saveStudentsSnapshot(allStudents);
+    }
   } catch (e) {}
 
   // 5. Send to LAN server & Railway live server for instant real-time sync (skipped during batch operations)
@@ -4338,45 +4509,308 @@ function handleWizardSubmit(e) {
 
 
 // ====================================================
-// 14. GOOGLE SHEETS & CLOUD LIVE SYNC ENGINE
+// 14. OFFLINE-FIRST VAULT (INDEXEDDB + LOCALSTORAGE) & CLOUD SYNC ENGINE
 // ====================================================
 
 function getGoogleAppsScriptUrl() {
   return localStorage.getItem('araij_sheets_webhook_url') || 'https://script.google.com/macros/s/AKfycbymmlVQKxkdXpLlsE0Z7DuhizyHHGlEKHesCAj0FJ4lfKlSBJRLThN0GFfISbi5CabmAg/exec';
 }
 
-function getOfflineSyncQueue() {
+let _memorySyncQueue = (() => {
   try {
-    return JSON.parse(localStorage.getItem('araij_offline_sync_queue') || '[]');
-  } catch(e) {
+    const parsed = JSON.parse(localStorage.getItem('araij_offline_sync_queue') || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
     return [];
+  }
+})();
+
+let _offlinePendingLedgerEntries = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('araij_offline_pending_ledger') || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+})();
+
+let _isFlushingOfflineQueue = false;
+
+const AraijOfflineVault = (() => {
+  const DB_NAME = 'AraijOfflineVaultDB';
+  const DB_VERSION = 1;
+  const STORE_KV = 'kv';
+  let _dbPromise = null;
+
+  function openDB() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (_dbPromise) return _dbPromise;
+    _dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (ev) => {
+          const db = ev.target.result;
+          if (!db.objectStoreNames.contains(STORE_KV)) {
+            db.createObjectStore(STORE_KV);
+          }
+        };
+        req.onsuccess = (ev) => resolve(ev.target.result);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return _dbPromise;
+  }
+
+  async function setItem(key, val) {
+    const db = await openDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_KV, 'readwrite');
+        tx.objectStore(STORE_KV).put(val, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  async function getItem(key) {
+    const db = await openDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_KV, 'readonly');
+        const req = tx.objectStore(STORE_KV).get(key);
+        req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  let _snapTimer = null;
+  function saveStudentsSnapshot(studentsArr) {
+    if (window.IS_DEMO_MODE || !Array.isArray(studentsArr) || studentsArr.length === 0) return;
+    if (_snapTimer) clearTimeout(_snapTimer);
+    _snapTimer = setTimeout(() => {
+      setItem('students_snapshot', studentsArr);
+    }, 180);
+  }
+
+  function saveSyncQueue(queueArr) {
+    if (window.IS_DEMO_MODE) return;
+    setItem('sync_queue', Array.isArray(queueArr) ? queueArr : []);
+  }
+
+  function savePendingLedger(ledgerArr) {
+    if (window.IS_DEMO_MODE) return;
+    setItem('pending_ledger', Array.isArray(ledgerArr) ? ledgerArr : []);
+  }
+
+  return { getItem, setItem, saveStudentsSnapshot, saveSyncQueue, savePendingLedger };
+})();
+window.AraijOfflineVault = AraijOfflineVault;
+
+async function hydrateFromAraijOfflineVault() {
+  if (window.IS_DEMO_MODE) return;
+  try {
+    // 1. Hydrate sync queue from IndexedDB (never loses items even if localStorage hit 5MB)
+    const idbQueue = await AraijOfflineVault.getItem('sync_queue');
+    if (Array.isArray(idbQueue) && idbQueue.length > 0) {
+      const seenKeys = new Set(_memorySyncQueue.map(q => q.qid || `${q.action}_${q.timestamp}`));
+      let added = false;
+      idbQueue.forEach(q => {
+        if (!q) return;
+        const k = q.qid || `${q.action}_${q.timestamp}`;
+        if (!seenKeys.has(k)) {
+          seenKeys.add(k);
+          _memorySyncQueue.push(q);
+          added = true;
+        }
+      });
+      if (added) {
+        _memorySyncQueue.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        safeSetLocalStorage('araij_offline_sync_queue', JSON.stringify(_memorySyncQueue));
+      }
+    }
+
+    // 2. Hydrate pending offline ledger receipts
+    const idbLedger = await AraijOfflineVault.getItem('pending_ledger');
+    if (Array.isArray(idbLedger) && idbLedger.length > 0) {
+      const seenTx = new Set(_offlinePendingLedgerEntries.map(e => e.id || e.receiptNo));
+      idbLedger.forEach(e => {
+        if (e && !seenTx.has(e.id || e.receiptNo)) {
+          seenTx.add(e.id || e.receiptNo);
+          _offlinePendingLedgerEntries.push(e);
+        }
+      });
+    }
+
+    // 3. Hydrate full students snapshot from IndexedDB non-destructively
+    const idbStudents = await AraijOfflineVault.getItem('students_snapshot');
+    if (Array.isArray(idbStudents) && idbStudents.length > 0) {
+      const deletedCodes = JSON.parse(localStorage.getItem('araij_deleted_students') || '[]');
+      const curMap = new Map();
+      (allStudents || []).forEach(s => { if (s && s.code) curMap.set(String(s.code).trim(), s); });
+      let changed = false;
+
+      idbStudents.forEach(vSt => {
+        if (!vSt || !vSt.code) return;
+        const c = String(vSt.code).trim();
+        if (deletedCodes.includes(c)) return;
+        const existing = curMap.get(c);
+        if (!existing) {
+          curMap.set(c, vSt);
+          changed = true;
+        } else if ((vSt._lastLocalSaveTime || 0) > (existing._lastLocalSaveTime || 0)) {
+          curMap.set(c, mergeStudentClientDeep(existing, vSt, !!vSt._explicitSubjectEdit));
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        allStudents = Array.from(curMap.values()).filter(s => s && s.name && String(s.name).trim().length >= 2);
+        allStudents.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar', { numeric: true, sensitivity: 'base' }));
+        allStudents.forEach(st => rebuildStudentSummaries(st));
+        applyFilters();
+        updateKPIStats();
+        renderAttendanceMatrix();
+      }
+    }
+
+    updateOfflineVaultUI();
+    if (navigator.onLine && _memorySyncQueue.length > 0) {
+      flushOfflineSyncQueue();
+    }
+  } catch (e) {
+    console.warn('[OfflineVault] Hydration warning:', e);
   }
 }
 
-function addToOfflineSyncQueue(action, payload) {
-  const queue = getOfflineSyncQueue();
-  const now = Date.now();
+function persistOfflineQueueState() {
+  safeSetLocalStorage('araij_offline_sync_queue', JSON.stringify(_memorySyncQueue));
+  AraijOfflineVault.saveSyncQueue(_memorySyncQueue);
+  updateOfflineVaultUI();
+}
 
-  // ✅ FIX: الـ batch operations تُحفَظ دائماً بدون تحقق من التكرار
-  const isBatch = action === 'batch_update_students' || action === 'bulk_session';
-  if (!isBatch) {
-    const code = String(payload?.student?.code || payload?.code || '').trim();
-    // تجنب التكرار للعمليات الفردية في 3 ثوانٍ فقط
-    const existingIdx = queue.findIndex(q =>
-      q.action === action &&
-      !['batch_update_students', 'bulk_session'].includes(q.action) &&
-      String(q.payload?.student?.code || q.payload?.code || '').trim() === code &&
-      (now - q.timestamp < 3000)
+function persistOfflinePendingLedger() {
+  safeSetLocalStorage('araij_offline_pending_ledger', JSON.stringify(_offlinePendingLedgerEntries));
+  AraijOfflineVault.savePendingLedger(_offlinePendingLedgerEntries);
+}
+
+function updateOfflineVaultUI() {
+  const badge = document.getElementById('offlineVaultBadge');
+  const dot = document.getElementById('offlineVaultDot');
+  const txt = document.getElementById('offlineVaultText');
+  if (!badge || !dot || !txt) return;
+
+  if (window.IS_DEMO_MODE) {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+    dot.className = 'w-2 h-2 rounded-full bg-sky-500 shrink-0';
+    txt.textContent = 'وضع تجريبي ⚡';
+    return;
+  }
+
+  const qCount = _memorySyncQueue.length;
+  const isOnline = navigator.onLine;
+
+  if (_isFlushingOfflineQueue) {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer';
+    dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping shrink-0';
+    txt.textContent = `جاري رفع ${qCount} عملية...`;
+    return;
+  }
+
+  if (qCount > 0) {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm';
+    dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+    txt.textContent = isOnline ? `📦 بانتظار الرفع: ${qCount}` : `📴 محفوظ أوفلاين: ${qCount}`;
+    return;
+  }
+
+  if (!isOnline) {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+    dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+    txt.textContent = '📴 يعمل أوفلاين 100%';
+    return;
+  }
+
+  badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer';
+  dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+  txt.textContent = 'متصل (توفير الباقة) ⚡';
+}
+window.updateOfflineVaultUI = updateOfflineVaultUI;
+
+function onOfflineVaultBadgeClick() {
+  const qCount = _memorySyncQueue.length;
+  if (!navigator.onLine) {
+    showToast(`📴 وضع الأوفلاين الآمن: مسجل (${allStudents.length}) طالب محلياً، ومحفوظ (${qCount}) عملية في خزنة الهاتف — ستُرفع تلقائياً لمهندسة وفاء فور اتصالك بالنت!`);
+    return;
+  }
+  if (qCount > 0) {
+    showToast(`⏳ جاري رفع ومزامنة (${qCount}) عملية محفوظة أوفلاين إلى السحابة الآن...`);
+    flushOfflineSyncQueue();
+  } else {
+    showToast(`✅ جميع البيانات (${allStudents.length} طالب) متزامنة بالكامل مع السحابة • وضع التوفير الفائق للباقة نشط!`);
+    fetchLatestStudentsFromCentralServer(false);
+  }
+}
+window.onOfflineVaultBadgeClick = onOfflineVaultBadgeClick;
+
+function getOfflineSyncQueue() {
+  return _memorySyncQueue;
+}
+
+function addToOfflineSyncQueue(action, payload) {
+  if (window.IS_DEMO_MODE) return;
+  const now = Date.now();
+  const qid = 'q_' + now + '_' + Math.random().toString(36).slice(2, 7);
+
+  if (action === 'update_session_cell') {
+    const code = String(payload?.code || '').trim();
+    const sub = String(payload?.subject || '').trim();
+    const m = String(payload?.month || '').trim();
+    const sIdx = Number(payload?.sessionIdx);
+    const existingCellIdx = _memorySyncQueue.findIndex(q =>
+      q.action === 'update_session_cell' &&
+      String(q.payload?.code || '').trim() === code &&
+      String(q.payload?.subject || '').trim() === sub &&
+      String(q.payload?.month || '').trim() === m &&
+      Number(q.payload?.sessionIdx) === sIdx
     );
-    if (existingIdx >= 0) {
-      queue[existingIdx] = { action, payload, timestamp: now };
-      localStorage.setItem('araij_offline_sync_queue', JSON.stringify(queue));
+    if (existingCellIdx >= 0) {
+      _memorySyncQueue[existingCellIdx] = { qid, action, payload, timestamp: now, byUser: currentUser?.name || 'مشرف' };
+      persistOfflineQueueState();
       return;
+    }
+  } else if (action === 'offline_payment' || action === 'offline_expense') {
+    const txId = payload?.txId;
+    if (txId && _memorySyncQueue.some(q => q.action === action && q.payload?.txId === txId)) {
+      return;
+    }
+  } else if (action !== 'batch_update_students' && action !== 'bulk_session') {
+    const code = String(payload?.student?.code || payload?.code || '').trim();
+    if (code) {
+      const existingIdx = _memorySyncQueue.findIndex(q =>
+        q.action === action &&
+        String(q.payload?.student?.code || q.payload?.code || '').trim() === code &&
+        (now - (q.timestamp || 0) < 3000)
+      );
+      if (existingIdx >= 0) {
+        _memorySyncQueue[existingIdx] = { qid, action, payload, timestamp: now, byUser: currentUser?.name || 'مشرف' };
+        persistOfflineQueueState();
+        return;
+      }
     }
   }
 
-  queue.push({ action, payload, timestamp: now });
-  localStorage.setItem('araij_offline_sync_queue', JSON.stringify(queue));
+  _memorySyncQueue.push({ qid, action, payload, timestamp: now, byUser: currentUser?.name || 'مشرف' });
+  persistOfflineQueueState();
 
   // ✅ تسجيل Background Sync ليُرسَل لما يرجع النت حتى لو التطبيق مغلق
   registerBackgroundSync();
@@ -4384,71 +4818,136 @@ function addToOfflineSyncQueue(action, payload) {
 
 
 async function flushOfflineSyncQueue() {
-  if (!navigator.onLine) return;
-  const queue = getOfflineSyncQueue();
-  if (!queue || queue.length === 0) return;
-
-  const url = getGoogleAppsScriptUrl();
-  const srvUrl = getRailwayServerUrl();
-  const remaining = [];
-  let flushedCount = 0;
-
-  for (let i = 0; i < queue.length; i++) {
-    const item = queue[i];
-    let ok = false;
-
-    // 1. Forward to Railway REST API (يُسبِّب broadcast بـ sound:true لكل المشرفين)
-    if (srvUrl) {
-      try {
-        const resp = await fetch(`${srvUrl}/api/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: item.action,
-            payload: item.payload,
-            data: item.payload,
-            byUser: currentUser?.name || 'مشرف',
-            sender: currentUser?.name || 'مشرف',
-            clientId: window.ARAIJ_CLIENT_ID,
-            ...item.payload
-          })
-        });
-        if (resp.ok) ok = true;
-      } catch(e) {}
-    } else {
-      ok = true;
-    }
-
-    // 2. Forward to Google Sheets (في الخلفية)
-    if (url) {
-      try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: item.action, ...item.payload })
-        });
-        ok = true;
-      } catch(e) {}
-    }
-
-    if (ok) {
-      flushedCount++;
-    } else {
-      remaining.push(item);
-    }
+  if (!navigator.onLine || _isFlushingOfflineQueue) return;
+  if (!_memorySyncQueue || _memorySyncQueue.length === 0) {
+    updateOfflineVaultUI();
+    return;
   }
 
-  localStorage.setItem('araij_offline_sync_queue', JSON.stringify(remaining));
+  _isFlushingOfflineQueue = true;
+  updateOfflineVaultUI();
+
+  const snapshot = [..._memorySyncQueue];
+  const succeededQids = new Set();
+  const url = getGoogleAppsScriptUrl();
+  const srvUrl = getRailwayServerUrl();
+  let flushedCount = 0;
+
+  try {
+    for (let i = 0; i < snapshot.length; i++) {
+      if (!navigator.onLine) break;
+      const item = snapshot[i];
+      let ok = false;
+      const actorName = item.byUser || currentUser?.name || 'مشرف';
+
+      if (item.action === 'offline_payment') {
+        try {
+          const baseUrl = srvUrl || '';
+          const resp = await fetch(`${baseUrl}/api/payment`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...item.payload,
+              byUser: item.payload?.byUser || actorName,
+              clientId: window.ARAIJ_CLIENT_ID || ''
+            })
+          });
+          if (resp.ok || resp.status === 404) {
+            ok = true;
+            if (item.payload?.txId) {
+              _offlinePendingLedgerEntries = _offlinePendingLedgerEntries.filter(e => e.id !== item.payload.txId && e.txId !== item.payload.txId);
+              persistOfflinePendingLedger();
+            }
+          }
+        } catch (e) {}
+      } else if (item.action === 'offline_expense') {
+        try {
+          const baseUrl = srvUrl || '';
+          const resp = await fetch(`${baseUrl}/api/accounting/expense`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...item.payload,
+              byUser: item.payload?.byUser || actorName
+            })
+          });
+          if (resp.ok) {
+            ok = true;
+            if (item.payload?.txId) {
+              _offlinePendingLedgerEntries = _offlinePendingLedgerEntries.filter(e => e.id !== item.payload.txId && e.txId !== item.payload.txId);
+              persistOfflinePendingLedger();
+            }
+          }
+        } catch (e) {}
+      } else {
+        // Standard student / session cell / batch / audit action
+        if (srvUrl) {
+          try {
+            const resp = await fetch(`${srvUrl}/api/sync`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: item.action,
+                payload: item.payload,
+                data: item.payload,
+                byUser: actorName,
+                sender: actorName,
+                clientId: window.ARAIJ_CLIENT_ID,
+                ...item.payload
+              })
+            });
+            if (resp.ok) ok = true;
+          } catch (e) {}
+        } else {
+          ok = true;
+        }
+
+        if (ok && url && item.action !== 'update_session_cell') {
+          fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: item.action, ...item.payload })
+          }).catch(() => {});
+        } else if (ok && url && item.action === 'update_session_cell') {
+          fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'mark_session',
+              code: item.payload?.code,
+              subject: item.payload?.subject,
+              sessionIdx: item.payload?.sessionIdx,
+              value: item.payload?.value,
+              month: item.payload?.month,
+              byUser: actorName
+            })
+          }).catch(() => {});
+        }
+      }
+
+      if (ok) {
+        flushedCount++;
+        succeededQids.add(item.qid || `${item.action}_${item.timestamp}`);
+      }
+    }
+  } finally {
+    _memorySyncQueue = _memorySyncQueue.filter(q => !succeededQids.has(q.qid || `${q.action}_${q.timestamp}`));
+    _isFlushingOfflineQueue = false;
+    persistOfflineQueueState();
+  }
 
   if (flushedCount > 0) {
-    // ✅ FIX: تشغيل الصوت محلياً عند نجاح الإرسال بعد رجوع النت
     try { playSuccessChime(); } catch(e) {}
-    showToast(`⚡ تم ترحيل ${flushedCount} عملية أوفلاين إلى السحابة ومزامنتها فورياً مع كافة المشرفين!`);
+    showToast(`⚡ تم رفع ومزامنة ${flushedCount} عملية أوفلاين إلى السحابة ومهندسة وفاء بنجاح!`);
     try {
-      showBulkProgressBanner('success', '🔄 تمت مزامنة العمليات الأوفلاين!',
-        `تم إرسال ${flushedCount} عملية مسجلة أثناء انقطاع النت وتعميمها فورياً على كافة الأجهزة ⚡`, 6000);
+      showBulkProgressBanner('success', '🔄 تمت مزامنة خزنة الأوفلاين!',
+        `تم ترحيل ${flushedCount} عملية مسجلة أثناء العمل أوفلاين وحفظها في السحابة بأمان ⚡`, 6000);
     } catch(e) {}
+    if (currentActiveTab === 'accounting' && typeof loadAndRenderAccountingDashboard === 'function') {
+      loadAndRenderAccountingDashboard();
+    }
   }
 }
 
@@ -4520,6 +5019,13 @@ let _wsPingTimer = null;
 function initLiveRailwaySync() {
   if (window.IS_DEMO_MODE) {
     updateRailwayStatusBadge(true, 'وضع تجريبي ⚡');
+    try { updateOfflineVaultUI(); } catch (e) {}
+    return;
+  }
+  if (!navigator.onLine) {
+    _isRailwayConnected = false;
+    updateRailwayStatusBadge(false, 'وضع أوفلاين 📴');
+    try { updateOfflineVaultUI(); } catch (e) {}
     return;
   }
   const srvUrl = getRailwayServerUrl();
@@ -4568,8 +5074,10 @@ function initLiveRailwaySync() {
         }
       }, 20000);
 
-      flushOfflineSyncQueue();
-      fetchLatestStudentsFromCentralServer(true);
+      flushOfflineSyncQueue().then(() => {
+        fetchLatestStudentsFromCentralServer(true);
+      });
+      try { updateOfflineVaultUI(); } catch (e) {}
     };
 
     _railwaySocket.onmessage = (event) => {
@@ -4599,13 +5107,15 @@ function initLiveRailwaySync() {
     _railwaySocket.onclose = () => {
       _isRailwayConnected = false;
       if (_wsPingTimer) { clearInterval(_wsPingTimer); _wsPingTimer = null; }
-      updateRailwayStatusBadge(false, 'إعادة الاتصال...');
-      scheduleRailwayReconnect();
+      updateRailwayStatusBadge(false, navigator.onLine ? 'إعادة الاتصال...' : 'أوفلاين 📴');
+      try { updateOfflineVaultUI(); } catch (e) {}
+      if (navigator.onLine) scheduleRailwayReconnect();
     };
 
     _railwaySocket.onerror = () => {
       _isRailwayConnected = false;
-      updateRailwayStatusBadge(false, 'غير متصل');
+      updateRailwayStatusBadge(false, navigator.onLine ? 'غير متصل' : 'أوفلاين 📴');
+      try { updateOfflineVaultUI(); } catch (e) {}
     };
 
   } catch (err) {
@@ -4649,6 +5159,58 @@ function handleIncomingLiveUpdate(msg) {
 
   // Only ignore if the message was echoed back to THIS EXACT browser session
   if (clientId && window.ARAIJ_CLIENT_ID && clientId === window.ARAIJ_CLIENT_ID) {
+    return;
+  }
+
+  if (action === 'update_session_cell') {
+    const code = String(data?.code || '').trim();
+    const subject = String(data?.subject || '').trim();
+    const month = String(data?.month || currentActiveMonth).trim();
+    const sessionIdx = Number(data?.sessionIdx);
+    const val = (data?.value !== undefined && data?.value !== null) ? String(data.value) : '';
+    if (!code || !subject || isNaN(sessionIdx) || sessionIdx < 0 || sessionIdx > 7) return;
+
+    const st = allStudents.find(s => String(s.code).trim() === code);
+    if (!st) return;
+
+    if (!st.academicSubjects) st.academicSubjects = {};
+    if (!getEnrolledSubjectData(st.academicSubjects, subject)) {
+      const canon = canonicalSubjectName(subject) || subject;
+      st.academicSubjects[canon] = {
+        teacher: cleanTeacherName(data?.teacher || '', canon) || data?.teacher || '',
+        sessions: ["", "", "", "", "", "", "", ""],
+        months: {},
+        paidMonths: {}
+      };
+    }
+
+    setStudentSubjectMonthSession(st, subject, month, sessionIdx, val);
+    st.lastModifiedBy = sender || 'مشرف';
+    st.lastAction = `رصد حضور: ${subject} (${month} - حصة ${sessionIdx + 1}: ${val || 'تفريغ'})`;
+    st.lastActionTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('ar-EG');
+    rebuildStudentSummaries(st);
+    st._metrics = calculateStudentMetrics(st);
+
+    try {
+      const overrides = JSON.parse(localStorage.getItem('araij_students_overrides') || '{}');
+      overrides[st.code] = st;
+      safeSetLocalStorage('araij_students_overrides', JSON.stringify(overrides));
+      safeSetLocalStorage('araij_full_students_db', JSON.stringify(allStudents));
+      AraijOfflineVault.saveStudentsSnapshot(allStudents);
+    } catch (e) {}
+
+    renderAttendanceMatrix();
+    applyFilters();
+    updateKPIStats();
+    if (activeDetailStudentCode === code) openStudentDetailModal(code);
+
+    const isFromOtherUser = !currentUser || !currentUser.name || (sender && sender.trim() !== currentUser.name.trim());
+    if (shouldPlaySound && isFromOtherUser) {
+      try { playSuccessChime(); } catch (e) {}
+    }
+    if (isFromOtherUser) {
+      showToast(`⚡ رصد فوري: (${st.name}) — ${subject} ح${sessionIdx + 1} (${val || 'تفريغ'}) بواسطة ${sender || 'مشرف'}`);
+    }
     return;
   }
 
@@ -4800,6 +5362,15 @@ function sendToRailwayServer(action, payload) {
   if (window.IS_DEMO_MODE) return true;
   const userName = currentUser ? currentUser.name : 'مشرف';
 
+  // 0. Zero-Latency Offline Vault Mode: queue immediately when phone has no internet
+  if (!navigator.onLine) {
+    // When Railway server is configured, sendToRailwayServer queues the single authoritative entry (and flushOfflineSyncQueue forwards to both Railway & Sheets)
+    if (!getRailwayServerUrl()) {
+      addToOfflineSyncQueue(action, payload);
+    }
+    return false;
+  }
+
   // 1. Fast WebSocket broadcast (0ms delay)
   if (_railwaySocket && _railwaySocket.readyState === WebSocket.OPEN) {
     try {
@@ -4820,7 +5391,7 @@ function sendToRailwayServer(action, payload) {
     }
   }
 
-  // 2. HTTP POST Relay
+  // 2. HTTP POST Relay (checks res.ok so 5xx/timeout on weak mobile signal is also queued safely!)
   const srvUrl = getRailwayServerUrl();
   const targetUrl = srvUrl ? `${srvUrl}/api/sync` : '/api/sync_local';
   fetch(targetUrl, {
@@ -4835,8 +5406,10 @@ function sendToRailwayServer(action, payload) {
       clientId: window.ARAIJ_CLIENT_ID, 
       ...payload 
     })
+  }).then(res => {
+    if (!res.ok) throw new Error('HTTP_' + res.status);
   }).catch(err => {
-    console.warn('[Railway Live Sync] HTTP sync failed, queueing offline:', err);
+    console.warn('[Railway Live Sync] HTTP sync failed, queueing in Offline Vault:', err);
     addToOfflineSyncQueue(action, payload);
   });
 }
@@ -4893,7 +5466,10 @@ function syncToGoogleSheets(action, payload, force = false) {
   }
 
   if (!navigator.onLine) {
-    addToOfflineSyncQueue(action, payload);
+    // When Railway server is configured, sendToRailwayServer queues the single authoritative entry (and flushOfflineSyncQueue forwards to both Railway & Sheets)
+    if (!getRailwayServerUrl()) {
+      addToOfflineSyncQueue(action, payload);
+    }
     return false;
   }
 
@@ -4924,24 +5500,17 @@ function syncBulkStudentsToGoogleSheets(studentsList) {
   // هذا يُسبِّب broadcast بـ sound:true لكل المشرفين المتصلين
   sendToRailwayServer('batch_update_students', { students: studentsList });
 
-  // 2. Secondary dispatch to Google Sheets if configured
+  // 2. Secondary dispatch to Google Sheets if configured and online (offline queueing is already handled once by sendToRailwayServer above!)
   const url = getGoogleAppsScriptUrl();
-  if (url) {
-    if (navigator.onLine) {
-      // إرسال كـ batch_update_students دفعة واحدة
-      fetch(url, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'batch_update_students', students: studentsList })
-      }).catch(err => {
-        console.warn('[Google Sheets Sync] Batch error, queuing offline:', err);
-        addToOfflineSyncQueue('batch_update_students', { students: studentsList });
-      });
-    } else {
-      // حفظ الـ batch كـ item واحد في الـ offline queue
-      addToOfflineSyncQueue('batch_update_students', { students: studentsList });
-    }
+  if (url && navigator.onLine) {
+    fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'batch_update_students', students: studentsList })
+    }).catch(() => {});
+  } else if (url && !navigator.onLine && !getRailwayServerUrl()) {
+    addToOfflineSyncQueue('batch_update_students', { students: studentsList });
   }
 }
 
@@ -5150,11 +5719,33 @@ async function triggerUniversalSync(isSilent = false) {
   }
 }
 
-// Sync events
+// Sync events (Online / Offline / Background Sync)
 window.addEventListener('online', () => {
-  showToast('🌐 تم استعادة الاتصال بالإنترنت! جاري مزامنة السحابة...');
+  try { updateOfflineVaultUI(); } catch (e) {}
+  try { initLiveRailwaySync(); } catch (e) {}
+  const qLen = getOfflineSyncQueue().length;
+  showToast(qLen > 0
+    ? `🌐 عاد الإنترنت! جاري رفع (${qLen}) عملية محفوظة أوفلاين إلى السحابة ومهندسة وفاء...`
+    : '🌐 تم استعادة الاتصال بالإنترنت! جاري مزامنة السحابة...');
   triggerUniversalSync(false);
 });
+
+window.addEventListener('offline', () => {
+  _isRailwayConnected = false;
+  updateRailwayStatusBadge(false, 'وضع أوفلاين 📴');
+  try { updateOfflineVaultUI(); } catch (e) {}
+  showToast('📴 انقطع الإنترنت — المنصة تعمل الآن أوفلاين 100% وكل عملياتك محفوظة بأمان في خزنة الهاتف!');
+});
+
+if ('serviceWorker' in navigator) {
+  try {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'SW_TRIGGER_SYNC') {
+        flushOfflineSyncQueue();
+      }
+    });
+  } catch (e) {}
+}
 
 // NOTE: The main polling (every 15s) is set in DOMContentLoaded above.
 // Removed the duplicate 10-second interval that was causing repeated Sheets calls.
@@ -6738,39 +7329,42 @@ async function deliverReportPdfViaWhatsApp(student, recipientType, rawPhone, mon
   const useGateway = Boolean(!window.IS_DEMO_MODE && window.CENTER_SETTINGS && window.CENTER_SETTINGS.waGatewayEnabled && cleanPhone);
 
   // Stay in active foreground tab while generating PDF so mobile PWA/Chrome never background-throttles canvas rendering
-  setPdfBusyBanner(true, `جاري تجهيز تقرير PDF (${student.name})...`);
-
   let pdf = null;
   let hostedUrl = '';
-  try {
-    const uploadTask = (async () => {
-      pdf = await generateStudentReportPdfBlob(student, monthScope);
-      const pdfBase64 = await blobToBase64(pdf.blob);
-      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
-      const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: student.code,
-          filename: pdf.filename,
-          pdfBase64,
-          isDemo: Boolean(window.IS_DEMO_MODE)
-        })
-      });
-      const upJson = await upRes.json().catch(() => ({}));
-      if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
-        hostedUrl = upJson.url;
-      }
-    })();
+  if (navigator.onLine) {
+    setPdfBusyBanner(true, `جاري تجهيز تقرير PDF (${student.name})...`);
+    try {
+      const uploadTask = (async () => {
+        pdf = await generateStudentReportPdfBlob(student, monthScope);
+        const pdfBase64 = await blobToBase64(pdf.blob);
+        const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : window.location.origin;
+        const upRes = await fetch(`${baseUrl}/api/reports/pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: student.code,
+            filename: pdf.filename,
+            pdfBase64,
+            isDemo: Boolean(window.IS_DEMO_MODE)
+          })
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (upRes.ok && upJson && upJson.status === 'success' && upJson.url) {
+          hostedUrl = upJson.url;
+        }
+      })();
 
-    await Promise.race([
-      uploadTask,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('pdf_timeout')), 12000))
-    ]);
-  } catch (err) {
-    console.warn('[PDF Upload] failed, falling back to text summary:', err);
-  } finally {
-    setPdfBusyBanner(false);
+      await Promise.race([
+        uploadTask,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('pdf_timeout')), 12000))
+      ]);
+    } catch (err) {
+      console.warn('[PDF Upload] failed, falling back to text summary:', err);
+    } finally {
+      setPdfBusyBanner(false);
+    }
+  } else {
+    showToast('📴 الهاتف أوفلاين حالياً — جاري فتح واتساب بنص التقرير الكامل بدون استهلاك نت');
   }
 
   const caption = buildPdfCaption(student, recipientType);
@@ -8378,10 +8972,15 @@ function renderBulkStudentsList() {
     return `
       <tr class="hover:bg-slate-50 transition-colors bulk-student-row" id="bulk_row_${c}">
         <td class="p-2.5 text-center text-slate-400">${idx + 1}</td>
-        <td class="p-2.5 text-center font-mono font-bold text-sky-600">#${c}</td>
+        <td class="p-2.5 text-center font-mono font-bold text-sky-600 cursor-pointer hover:underline" onclick="openStudentDetailModal('${c}')">#${c}</td>
         <td class="p-2.5 font-bold text-slate-800">
-          <div>${st.name}</div>
-          <div class="text-[10px] text-slate-400 font-normal">${st.area || 'المنطقة'}</div>
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="cursor-pointer hover:text-sky-700 min-w-0" onclick="openStudentDetailModal('${c}')" title="اضغط لعرض ملف الطالب وتفاصيله">
+              <div class="truncate">${st.name}</div>
+              <div class="text-[10px] text-slate-400 font-normal truncate">${st.area || 'المنطقة'}</div>
+            </div>
+            <button type="button" onclick="openEditStudentModalDirect('${c}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold shrink-0 cursor-pointer" title="تعديل بيانات الطالب والمواد">✏️ تعديل</button>
+          </div>
         </td>
         <td class="p-2.5 text-slate-600 text-xs">${subData.teacher || 'مدرس المادة'}</td>
         <td class="p-2.5 text-center">
@@ -8523,27 +9122,38 @@ function updateBulkStats() {
   let total = currentBulkStudents.length;
   let present = 0;
   let absent = 0;
+  let unmarked = 0;
 
   currentBulkStudents.forEach(st => {
     const c = String(st.code || '').trim();
     const val = (window._bulkAttendanceState && window._bulkAttendanceState[c] !== undefined)
-      ? window._bulkAttendanceState[c]
+      ? String(window._bulkAttendanceState[c] || '').trim()
       : (document.getElementById(`bulk_btn_p_${st.code}`)?.classList.contains('bg-emerald-600') ? '✓' : '');
     
-    if (val === 'غ' || val === 'غائب') {
+    if (val === 'غ' || val === 'غائب' || val === 'غايب' || val === 'غياب') {
       absent++;
     } else if (val) {
       present++;
+    } else {
+      unmarked++;
     }
   });
 
-  const elT = document.getElementById('bulkStatTotal');
-  const elP = document.getElementById('bulkStatPresent');
-  const elA = document.getElementById('bulkStatAbsent');
+  const presentPct = total > 0 ? Math.round((present / total) * 100) : 0;
+  const absentPct = total > 0 ? Math.round((absent / total) * 100) : 0;
 
-  if (elT) elT.textContent = total;
-  if (elP) elP.textContent = present;
-  if (elA) elA.textContent = absent;
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('bulkStatTotal', total);
+  setTxt('bulkStatPresent', present);
+  setTxt('bulkStatAbsent', absent);
+  setTxt('bulkStatUnmarked', unmarked);
+
+  setTxt('bulkTopStatTotal', total);
+  setTxt('bulkTopStatPresent', present);
+  setTxt('bulkTopStatPct', `${presentPct}%`);
+  setTxt('bulkTopStatAbsent', absent);
+  setTxt('bulkTopStatAbsentPct', `${absentPct}%`);
+  setTxt('bulkTopStatUnmarked', unmarked);
 }
 
 function filterBulkStudentsTable() {
@@ -8634,30 +9244,34 @@ function safeSetLocalStorage(key, value) {
     localStorage.setItem(key, value);
   } catch (e) {
     if (e.name === 'QuotaExceededError' || e.code === 22) {
-      console.warn('[Storage] localStorage quota exceeded, cleaning old logs...');
-      // حذف الـ activity logs القديمة أولاً لتوفير مساحة
+      console.warn('[Storage] localStorage quota exceeded, trimming logs while strictly preserving offline sync queue...');
+      // 1. Trim activity logs first (NEVER delete araij_offline_sync_queue!)
       try {
         const logs = JSON.parse(localStorage.getItem('araij_activity_logs') || '[]');
-        if (logs.length > 50) {
-          localStorage.setItem('araij_activity_logs', JSON.stringify(logs.slice(0, 50)));
+        if (logs.length > 30) {
+          localStorage.setItem('araij_activity_logs', JSON.stringify(logs.slice(0, 30)));
         } else {
           localStorage.removeItem('araij_activity_logs');
         }
       } catch(e2) {
         localStorage.removeItem('araij_activity_logs');
       }
-      // حذف الـ offline sync queue القديمة (أكثر من ساعة)
-      try {
-        const queue = JSON.parse(localStorage.getItem('araij_offline_sync_queue') || '[]');
-        const oneHourAgo = Date.now() - 3600000;
-        const filtered = queue.filter(q => q.timestamp > oneHourAgo);
-        localStorage.setItem('araij_offline_sync_queue', JSON.stringify(filtered));
-      } catch(e3) {}
-      // إعادة المحاولة
+      // 2. Retry saving
       try {
         localStorage.setItem(key, value);
-      } catch(e4) {
-        console.error('[Storage] Still cannot save after cleanup:', key);
+      } catch(e3) {
+        // 3. If still full and we are saving vital queue/overrides, free redundant full_students_db copy from localStorage (IndexedDB Offline Vault + data.js + overrides hold 100% of students)
+        if (key !== 'araij_full_students_db') {
+          try {
+            if (typeof AraijOfflineVault !== 'undefined' && Array.isArray(allStudents) && allStudents.length > 0) {
+              AraijOfflineVault.saveStudentsSnapshot(allStudents);
+            }
+            localStorage.removeItem('araij_full_students_db');
+            localStorage.setItem(key, value);
+          } catch (e4) {
+            console.error('[Storage] Quota tight even after freeing redundant mirror:', key);
+          }
+        }
       }
     }
   }
@@ -8849,6 +9463,8 @@ function saveBulkSessionAttendance() {
   // 2. Perform state update asynchronously in requestAnimationFrame/setTimeout
   setTimeout(() => {
     let savedCount = 0;
+    let presentCount = 0;
+    let absentCount = 0;
     const modifiedStudents = [];
     const timeStamp = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('ar-EG');
 
@@ -8856,7 +9472,19 @@ function saveBulkSessionAttendance() {
       const student = allStudents.find(s => String(s.code).trim() === String(entry.code).trim());
       if (!student) return;
 
+      const vTrim = String(entry.finalVal || '').trim();
+      if (vTrim === 'غ' || vTrim === 'غائب' || vTrim === 'غايب' || vTrim === 'غياب') absentCount++;
+      else if (vTrim) presentCount++;
+
       setStudentSubjectMonthSession(student, subject, targetMonth, sessionIdx, entry.finalVal);
+      if (vTrim && vTrim !== 'غ' && vTrim !== 'غائب') {
+        const subObj = getEnrolledSubjectData(student.academicSubjects, subject);
+        try {
+          if (typeof ensureClientLocalSessionTimer === 'function') {
+            ensureClientLocalSessionTimer(student.grade, subject, subObj?.teacher || '', targetMonth, sessionIdx, vTrim);
+          }
+        } catch (e) {}
+      }
 
       // Audit stamp
       student.lastModifiedBy = uName;
@@ -8874,6 +9502,7 @@ function saveBulkSessionAttendance() {
       syncBulkStudentsToGoogleSheets(modifiedStudents);
     }
 
+    _selectedMatrixStatsSessionIdx = sessionIdx;
     renderAttendanceMatrix();
     applyFilters();
     updateKPIStats();
@@ -8881,16 +9510,16 @@ function saveBulkSessionAttendance() {
     if (navIcon) navIcon.classList.remove('animate-spin');
 
     try {
-      logActivity('رصد حضور جماعي', `قام ${uName} برصد الحصة ${sessionIdx + 1} (${targetMonth}) لمادة "${subject}" لـ ${savedCount} طالب بنجاح ومزامنتها على كافة الأجهزة`, '', '', {
+      logActivity('رصد حضور جماعي', `قام ${uName} برصد الحصة ${sessionIdx + 1} (${targetMonth}) لمادة "${subject}" (حاضر: ${presentCount} • غائب: ${absentCount} من ${savedCount})`, '', '', {
         subject,
         monthOrSession: `${targetMonth} - ح${sessionIdx + 1}`,
-        value: `${savedCount} طالب`
+        value: `حاضر ${presentCount} / غائب ${absentCount}`
       });
     } catch(e) {}
 
     playSuccessChime();
-    showBulkProgressBanner('success', '🎉 اكتمل الرصد الجماعي بنجاح!', `تم حفظ ورصد الحصة ${sessionIdx + 1} (${targetMonth}) لمادة "${subject}" لـ ${savedCount} طالب وتعميمها فورياً على كافة الأجهزة! ⚡`, 6000);
-    showToast(`✅ تم بنجاح حفظ ورصد الحصة ${sessionIdx + 1} (${targetMonth}) لـ ${savedCount} طالب وتعميمها على كافة الأجهزة!`);
+    showBulkProgressBanner('success', '🎉 اكتمل الرصد الجماعي بنجاح!', `حصة ${sessionIdx + 1} (${targetMonth} - ${subject}): ✅ حضور (${presentCount}) طالب • ❌ غياب (${absentCount}) طالب من إجمالي (${savedCount})`, 6500);
+    showToast(`✅ تم حفظ الحصة ${sessionIdx + 1}: حضور (${presentCount}) • غياب (${absentCount}) من إجمالي (${savedCount}) طالب!`);
   }, 50);
 }
 
@@ -10587,42 +11216,20 @@ async function submitStudentPaymentAction(code, subject, month, mode = 'month', 
     subObj.paidMonths[normMonth] = nextStatus;
   }
 
-  let receipt = null;
-  if (!window.IS_DEMO_MODE) {
-    try {
-      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
-      const res = await fetch(`${baseUrl}/api/payment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: st.code,
-          subject: subKey,
-          month: normMonth,
-          mode,
-          sessionNum,
-          action,
-          status: mode === 'month' ? (action === 'unpay' ? 'unpaid' : (action === 'exempt' ? 'exempt' : 'paid')) : undefined,
-          byUser: currentUser ? currentUser.name : 'مشرف',
-          clientId: window.ARAIJ_CLIENT_ID || ''
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.status === 'success') {
-        if (data.paymentStatus === 'unpaid' || !data.paymentStatus) delete subObj.paidMonths[normMonth];
-        else subObj.paidMonths[normMonth] = data.paymentStatus;
-        if (data.receipt) {
-          receipt = data.receipt;
-          _lastPaymentReceipt = receipt;
-        }
-      }
-    } catch (e) {
-      sendToRailwayServer('update_student', { student: st });
-    }
-  } else if (localDelta !== 0) {
+  const txNow = new Date();
+  const txCreatedAt = txNow.toISOString();
+  const txDateCompact = txCreatedAt.slice(2, 10).replace(/-/g, '');
+  const txId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  const generatedReceiptNo = (window.IS_DEMO_MODE ? 'DEMO-' : 'ARJ-') + txDateCompact + '-' + String(Math.floor(1000 + Math.random() * 9000));
+  const actorUser = currentUser ? currentUser.name : (window.IS_DEMO_MODE ? 'مدير السنتر (نسخة تجريبية)' : 'مشرف');
+
+  let localReceipt = null;
+  if (localDelta !== 0) {
     const cShare = Math.round(localDelta * pricing.centerPct) / 100;
-    receipt = {
-      id: 'demo_tx_' + Date.now(),
-      receiptNo: 'DEMO-' + String(Date.now()).slice(-5),
+    localReceipt = {
+      id: txId,
+      txId,
+      receiptNo: generatedReceiptNo,
       txType: localDelta > 0 ? 'income' : 'refund',
       paymentMode: mode,
       studentCode: st.code,
@@ -10636,13 +11243,70 @@ async function submitStudentPaymentAction(code, subject, month, mode = 'month', 
       centerPct: pricing.centerPct,
       centerShare: cShare,
       teacherShare: Math.round((localDelta - cShare) * 100) / 100,
-      collectedBy: currentUser ? currentUser.name : 'مدير السنتر (نسخة تجريبية)',
-      notes: mode === 'session' ? `دفع الحصة ${SESSION_ORDINALS_CLIENT[sessionNum - 1] || sessionNum}` : 'اشتراك الشهر الكامل (8 حصص)',
-      dateStr: new Date().toISOString().slice(0, 10),
-      createdAt: new Date().toISOString()
+      collectedBy: actorUser,
+      notes: mode === 'session'
+        ? `${localDelta > 0 ? 'دفع' : 'إلغاء'} الحصة ${SESSION_ORDINALS_CLIENT[sessionNum - 1] || sessionNum}`
+        : (localDelta > 0 ? 'اشتراك الشهر الكامل (8 حصص)' : 'إلغاء اشتراك الشهر'),
+      dateStr: txCreatedAt.slice(0, 10),
+      createdAt: txCreatedAt
     };
-    _demoLedgerEntries.unshift(receipt);
-    _lastPaymentReceipt = receipt;
+  }
+
+  let receipt = localReceipt;
+  if (receipt) _lastPaymentReceipt = receipt;
+
+  if (!window.IS_DEMO_MODE) {
+    const paymentPayload = {
+      txId,
+      receiptNo: generatedReceiptNo,
+      createdAt: txCreatedAt,
+      code: st.code,
+      subject: subKey,
+      month: normMonth,
+      mode,
+      sessionNum,
+      action,
+      status: mode === 'month' ? (action === 'unpay' ? 'unpaid' : (action === 'exempt' ? 'exempt' : 'paid')) : undefined,
+      byUser: actorUser,
+      clientId: window.ARAIJ_CLIENT_ID || ''
+    };
+
+    const queueOfflinePayment = () => {
+      addToOfflineSyncQueue('offline_payment', paymentPayload);
+      if (localReceipt) {
+        _offlinePendingLedgerEntries.unshift(localReceipt);
+        persistOfflinePendingLedger();
+      }
+    };
+
+    if (!navigator.onLine) {
+      queueOfflinePayment();
+    } else {
+      try {
+        const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+        const res = await fetch(`${baseUrl}/api/payment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(paymentPayload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'success') {
+          if (data.paymentStatus === 'unpaid' || !data.paymentStatus) delete subObj.paidMonths[normMonth];
+          else subObj.paidMonths[normMonth] = data.paymentStatus;
+          if (data.receipt) {
+            receipt = data.receipt;
+            _lastPaymentReceipt = receipt;
+          }
+        } else {
+          throw new Error('PAYMENT_HTTP_' + res.status);
+        }
+      } catch (e) {
+        queueOfflinePayment();
+      }
+    }
+  } else if (localReceipt) {
+    _demoLedgerEntries.unshift(localReceipt);
+    _lastPaymentReceipt = localReceipt;
   }
 
   saveStudentOverride(st, true);
@@ -11274,17 +11938,20 @@ function computeLocalAccountingSnapshot(monthFilter) {
     });
   });
 
-  const demoExpenses = _demoLedgerEntries.filter(e => e.txType === 'expense').reduce((s, e) => s + Math.abs(e.grossAmount || 0), 0);
-  const demoToday = _demoLedgerEntries.filter(e => e.txType !== 'expense').reduce((s, e) => s + (e.grossAmount || 0), 0);
+  const combinedLocalEntries = window.IS_DEMO_MODE
+    ? _demoLedgerEntries
+    : _offlinePendingLedgerEntries.filter(e => !monthFilter || monthFilter === 'ALL' || e.month === checkMonth);
+  const localExpenses = combinedLocalEntries.filter(e => e.txType === 'expense').reduce((s, e) => s + Math.abs(e.grossAmount || 0), 0);
+  const localToday = combinedLocalEntries.filter(e => e.txType !== 'expense').reduce((s, e) => s + (e.grossAmount || 0), 0);
 
   return {
     totals: {
       grossCollected: Math.round(estGross * 100) / 100,
-      todayCollected: Math.round(demoToday * 100) / 100,
+      todayCollected: Math.round(localToday * 100) / 100,
       totalCenterShare: Math.round(estCenter * 100) / 100,
       totalTeacherShare: Math.round(estTeacher * 100) / 100,
-      totalExpenses: Math.round(demoExpenses * 100) / 100,
-      netCenterProfit: Math.round((estCenter - demoExpenses) * 100) / 100
+      totalExpenses: Math.round(localExpenses * 100) / 100,
+      netCenterProfit: Math.round((estCenter - localExpenses) * 100) / 100
     },
     teachersEnrollmentSheet: Object.values(teacherMap).map(t => ({
       ...t,
@@ -11294,9 +11961,9 @@ function computeLocalAccountingSnapshot(monthFilter) {
       estimatedTeacherShare: Math.round(t.estimatedTeacherShare * 100) / 100
     })).sort((a, b) => b.estimatedGross - a.estimatedGross),
     supervisorsHandover: [
-      { supervisor: currentUser?.name || 'إدارة السنتر', todayAmount: demoToday, totalAmount: Math.round(estGross), txCount: _demoLedgerEntries.length }
+      { supervisor: currentUser?.name || 'إدارة السنتر', todayAmount: localToday, totalAmount: Math.round(estGross), txCount: combinedLocalEntries.length }
     ],
-    recentEntries: _demoLedgerEntries
+    recentEntries: combinedLocalEntries
   };
 }
 
@@ -11459,29 +12126,51 @@ async function submitCenterOperationalExpense() {
     showToast('⚠️ يرجى إدخال مبلغ المصروف أولاً');
     return;
   }
+
+  const createdAt = new Date().toISOString();
+  const txId = 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  const receiptNo = 'EXP-' + createdAt.slice(2, 10).replace(/-/g, '') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+  const actorUser = currentUser?.name || 'الإدارة';
+  const expEntry = {
+    id: txId,
+    txId,
+    receiptNo,
+    txType: 'expense',
+    paymentMode: 'expense',
+    grossAmount: amount,
+    centerShare: amount,
+    teacherShare: 0,
+    month: normalizeMonthKey(month) || month,
+    notes,
+    collectedBy: actorUser,
+    createdAt
+  };
+
   if (!window.IS_DEMO_MODE) {
-    try {
-      const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
-      await fetch(`${baseUrl}/api/accounting/expense`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes, amount, month, byUser: currentUser?.name || 'الإدارة' })
-      });
-    } catch (e) {}
+    const expPayload = { txId, receiptNo, createdAt, notes, amount, month: expEntry.month, byUser: actorUser };
+    const queueOfflineExpense = () => {
+      addToOfflineSyncQueue('offline_expense', expPayload);
+      _offlinePendingLedgerEntries.unshift(expEntry);
+      persistOfflinePendingLedger();
+    };
+
+    if (!navigator.onLine) {
+      queueOfflineExpense();
+    } else {
+      try {
+        const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
+        const res = await fetch(`${baseUrl}/api/accounting/expense`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(expPayload)
+        });
+        if (!res.ok) throw new Error('EXP_HTTP_' + res.status);
+      } catch (e) {
+        queueOfflineExpense();
+      }
+    }
   } else {
-    _demoLedgerEntries.unshift({
-      id: 'demo_exp_' + Date.now(),
-      receiptNo: 'EXP-' + String(Date.now()).slice(-5),
-      txType: 'expense',
-      paymentMode: 'expense',
-      grossAmount: amount,
-      centerShare: amount,
-      teacherShare: 0,
-      month,
-      notes,
-      collectedBy: currentUser?.name || 'الإدارة',
-      createdAt: new Date().toISOString()
-    });
+    _demoLedgerEntries.unshift(expEntry);
   }
   if (notesEl) notesEl.value = '';
   if (amtEl) amtEl.value = '';
@@ -11576,10 +12265,120 @@ function tickActiveSessionCountdowns() {
 }
 window.tickActiveSessionCountdowns = tickActiveSessionCountdowns;
 
+function persistLocalOfflineSessionTimers() {
+  try {
+    safeSetLocalStorage('araij_offline_session_timers', JSON.stringify(window.ACTIVE_SESSION_TIMERS || []));
+  } catch (e) {}
+}
+
+function loadLocalOfflineSessionTimers() {
+  try {
+    const raw = localStorage.getItem('araij_offline_session_timers');
+    if (!raw) return;
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr) && arr.length > 0 && (!Array.isArray(window.ACTIVE_SESSION_TIMERS) || window.ACTIVE_SESSION_TIMERS.length === 0)) {
+      window.ACTIVE_SESSION_TIMERS = arr.filter(t => t && !t.finalizedAt);
+    }
+  } catch (e) {}
+}
+
+function ensureClientLocalSessionTimer(grade, subject, teacher, month, sessionIdx, val) {
+  const s = String(val || '').trim();
+  if (!s || s === '-' || s === 'غ' || s === 'غائب' || s === 'غايب' || s === 'غياب' || s === '0') return;
+  const canon = canonicalSubjectName(subject) || subject;
+  const cleanT = cleanTeacherName(teacher || '', canon) || String(teacher || '').trim();
+  if (!cleanT || cleanT.includes('مدرس المادة')) return;
+  const normM = normalizeMonthKey(month) || month || currentActiveMonth;
+  const key = `${grade}|${canon}|${cleanT}|${normM}|${sessionIdx}`;
+
+  if (!Array.isArray(window.ACTIVE_SESSION_TIMERS)) window.ACTIVE_SESSION_TIMERS = [];
+  if (window.ACTIVE_SESSION_TIMERS.some(t => t && t.key === key)) return;
+
+  window.ACTIVE_SESSION_TIMERS.push({
+    key,
+    grade,
+    subject: canon,
+    teacher: cleanT,
+    month: normM,
+    sessionIdx: Number(sessionIdx),
+    startedAt: Date.now(),
+    startedBy: currentUser?.name || 'مشرف',
+    finalizedAt: null
+  });
+  persistLocalOfflineSessionTimers();
+  try { renderDashboardSmartWidgets(); } catch (e) {}
+}
+
+function executeLocalSessionAutoAbsentFinalize(timerObj, isManual = false) {
+  if (!timerObj || timerObj.finalizedAt) return 0;
+  let markedCount = 0;
+  const modifiedList = [];
+  const tNorm = normalize_arabic(timerObj.teacher || '');
+  const actor = isManual ? (currentUser?.name || 'مشرف') : 'النظام الآلي (مرور ساعتين)';
+  const stamp = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('ar-EG');
+
+  (allStudents || []).forEach(st => {
+    if (!st || st.grade !== timerObj.grade) return;
+    const subData = getEnrolledSubjectData(st.academicSubjects, timerObj.subject);
+    if (!subData || !subData.teacher) return;
+    if (tNorm && !normalize_arabic(subData.teacher).includes(tNorm)) return;
+    const sessions = getStudentSubjectMonthSessions(st, timerObj.subject, timerObj.month);
+    const curVal = String(sessions[timerObj.sessionIdx] || '').trim();
+    if (!curVal || curVal === '-') {
+      setStudentSubjectMonthSession(st, timerObj.subject, timerObj.month, timerObj.sessionIdx, 'غ');
+      st.lastModifiedBy = actor;
+      st.lastAction = `غياب تلقائي: ${timerObj.subject} (${timerObj.month} - حصة ${timerObj.sessionIdx + 1})`;
+      st.lastActionTime = stamp;
+      rebuildStudentSummaries(st);
+      saveStudentOverride(st, true);
+      modifiedList.push(st);
+      markedCount++;
+    }
+  });
+
+  timerObj.finalizedAt = Date.now();
+  window.ACTIVE_SESSION_TIMERS = (window.ACTIVE_SESSION_TIMERS || []).filter(t => t && t.key !== timerObj.key && !t.finalizedAt);
+  persistLocalOfflineSessionTimers();
+
+  if (modifiedList.length > 0) {
+    sendToRailwayServer('batch_update_students', { students: modifiedList });
+    renderAttendanceMatrix();
+    applyFilters();
+    updateKPIStats();
+  }
+  try { renderDashboardSmartWidgets(); } catch (e) {}
+  return markedCount;
+}
+
+function checkClientOfflineAutoAbsentTimers() {
+  if (window.IS_DEMO_MODE) return;
+  if (window.PRICING_RULES && window.PRICING_RULES.autoAbsentEnabled === false) return;
+  // When connected online to Railway, server.js runs the authoritative sweep; when offline, phone runs it locally!
+  if (navigator.onLine && _isRailwayConnected) return;
+  const active = (window.ACTIVE_SESSION_TIMERS || []).filter(t => t && !t.finalizedAt);
+  if (!active.length) return;
+  const mins = Number((window.PRICING_RULES && window.PRICING_RULES.autoAbsentMinutes) || 120);
+  const now = Date.now();
+  active.forEach(t => {
+    if (now - (t.startedAt || 0) >= mins * 60000) {
+      const marked = executeLocalSessionAutoAbsentFinalize(t, false);
+      if (marked > 0) {
+        showToast(`⏱️ مر ساعتان على حصة ${t.subject} (${t.teacher}) — تم تسجيل غياب تلقائي لـ (${marked}) طالب!`);
+      }
+    }
+  });
+}
+
 async function finalizeClassSessionNow(timerKey) {
   if (!confirm('هل تريد إغلاق هذه الحصة الآن وتسجيل «غائب» تلقائياً لكل طالب لم يُسجل حضوره في هذه المجموعة؟')) return;
   if (window.IS_DEMO_MODE) {
     showToast('✅ (وضع تجريبي) تم إغلاق الحصة ورصد الغياب لغير الحاضرين!');
+    return;
+  }
+  if (!navigator.onLine) {
+    const localTimer = (window.ACTIVE_SESSION_TIMERS || []).find(t => t && t.key === timerKey);
+    const marked = localTimer ? executeLocalSessionAutoAbsentFinalize(localTimer, true) : 0;
+    showToast(`📴 تم إغلاق الحصة أوفلاين وتسجيل غياب تلقائي لـ (${marked}) طالب (سيتم رفعها للسحابة فور عودة النت)!`);
     return;
   }
   try {
@@ -11591,13 +12390,24 @@ async function finalizeClassSessionNow(timerKey) {
     });
     const json = await res.json();
     if (res.ok && json.status === 'success') {
-      if (Array.isArray(json.timers)) window.ACTIVE_SESSION_TIMERS = json.timers;
+      if (Array.isArray(json.timers)) {
+        window.ACTIVE_SESSION_TIMERS = json.timers;
+        persistLocalOfflineSessionTimers();
+      }
       showToast(`✅ تم إغلاق الحصة وتسجيل غياب تلقائي لـ (${json.markedStudents || 0}) طالب!`);
-      fetchLatestStudentsFromCentralServer(true);
+      fetchLatestStudentsFromCentralServer(true, true);
       renderDashboardSmartWidgets();
+    } else {
+      throw new Error('FINALIZE_HTTP_' + res.status);
     }
   } catch (e) {
-    showToast('⚠️ تعذر الاتصال بالسيرفر لإغلاق الحصة');
+    const localTimer = (window.ACTIVE_SESSION_TIMERS || []).find(t => t && t.key === timerKey);
+    if (localTimer) {
+      const marked = executeLocalSessionAutoAbsentFinalize(localTimer, true);
+      showToast(`✅ تم إغلاق الحصة محلياً وتسجيل غياب لـ (${marked}) طالب وحفظها في خزنة المزامنة!`);
+    } else {
+      showToast('⚠️ تعذر الاتصال بالسيرفر لإغلاق الحصة');
+    }
   }
 }
 window.finalizeClassSessionNow = finalizeClassSessionNow;

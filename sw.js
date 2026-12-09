@@ -3,10 +3,12 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.0.1';
+const CACHE_NAME = 'araij-manager-v8.1.0';
 const CORE_ASSETS = [
   '/app',
+  '/parent',
   './index.html',
+  './parent-portal.html',
   './app.js',
   './data.js',
   './tailwind.min.js',
@@ -15,6 +17,7 @@ const CORE_ASSETS = [
   './html2pdf.bundle.min.js',
   './qrcode.min.js',
   './manifest.json',
+  './logo.png',
   './icon-192.png',
   './icon-512.png',
   './icon.svg'
