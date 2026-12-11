@@ -6,6 +6,12 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "cf:seed:build": "node cloudflare/build-d1-seed.js",
+    "cf:seed:local": "npx wrangler d1 execute araij-db --local --file=cloudflare/seed.sql",
+    "cf:seed:remote": "npx wrangler d1 execute araij-db --remote --file=cloudflare/seed.sql",
+    "cf:dev": "node prepare-www.js && npx wrangler dev --port 8787",
+    "cf:deploy": "node prepare-www.js && npx wrangler deploy",
+    "cf:deploy:auto": "node cloudflare/deploy-free.js",
     "cap:init": "npx cap init \"سنتر الارائج\" com.araij.manager",
     "cap:add:android": "npx cap add android",
     "cap:sync": "npx cap sync android",
@@ -20,7 +26,8 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.2"
+    "@capacitor/cli": "^6.2.2",
+    "wrangler": "^4.173.1"
   },
   "optionalDependencies": {
     "@capacitor/android": "^6.2.2",

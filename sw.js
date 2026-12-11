@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.1.1';
+const CACHE_NAME = 'araij-manager-v8.2.0';
 const CORE_ASSETS = [
   '/app',
   '/parent',

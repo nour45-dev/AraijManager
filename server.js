@@ -1531,7 +1531,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '8.1.1',
+    version: '8.2.0',
     dataVersion: serverDataVersion,
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
@@ -2421,6 +2421,30 @@ app.get('/api/force_sync_sheets', async (req, res) => {
   } catch (e) {
     res.status(500).json({ status: 'error', message: e.message });
   }
+});
+
+app.get('/api/admin/export-backup', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const active = students.filter(s => !deletedCodes.includes(String(s.code || '').trim()));
+  const ledger = await dbInstance.getLedgerEntries(5000).catch(() => []);
+  res.json({
+    status: 'success',
+    exportedAt: new Date().toISOString(),
+    dataVersion: serverDataVersion,
+    count: active.length,
+    settings: getPublicSettings(),
+    ledger,
+    students: active
+  });
+});
+
+app.post('/api/admin/import-backup', (req, res) => {
+  const incomingList = Array.isArray(req.body.students) ? req.body.students : [];
+  if (incomingList.length === 0) {
+    return res.status(400).json({ status: 'error', message: 'No students array provided' });
+  }
+  const result = handleSyncAction('batch_update_students', { students: incomingList }, 'استيراد نسخة احتياطية كاملة');
+  res.json({ status: 'success', imported: incomingList.length, dataVersion: serverDataVersion, ...result });
 });
 
 app.get('/api/audit', (req, res) => {

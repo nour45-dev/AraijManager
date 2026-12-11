@@ -73,7 +73,7 @@
       if ('caches' in window) {
         caches.keys().then(function(keys) {
           keys.forEach(function(k) {
-            if (k !== 'araij-manager-v8.1.1') {
+            if (k !== 'araij-manager-v8.2.0') {
               console.log('[PWA] Purging outdated cache:', k);
               caches.delete(k);
             }
@@ -3058,6 +3058,25 @@
           </p>
         </div>
 
+        <!-- 1-Click Full Backup & Zero-Loss Cloud Migration -->
+        <div class="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl space-y-2.5 text-xs">
+          <div class="font-extrabold text-emerald-300 flex items-center gap-1.5">
+            <i data-lucide="database-backup" class="w-4 h-4"></i>
+            <span>💾 النسخ الاحتياطي الكامل والنقل الآمن بين السيرفرات (0% فقدان بيانات):</span>
+          </div>
+          <p class="text-[10.5px] text-slate-300 leading-relaxed">
+            يمكنك تحميل نسخة احتياطية كاملة بكل الطلاب والحضور والحسابات من هذا الجهاز، أو رفعها ودمجها فوراً على السيرفر السحابي المجاني الجديد بضغطة واحدة.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" onclick="exportFullLocalBackupJson()" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer">⬇️ تحميل نسخة كاملة JSON</button>
+            <label class="py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] text-center cursor-pointer">
+              ⬆️ استيراد ملف نسخة JSON
+              <input type="file" accept=".json,application/json" class="hidden" onchange="importFullBackupJsonFile(this)" />
+            </label>
+            <button type="button" onclick="pushAllDeviceStudentsToActiveCloud()" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] cursor-pointer">⚡ رفع كل طلاب الجهاز للسحابة</button>
+          </div>
+        </div>
+
         <div id="sheetsSyncStatusBox" class="hidden p-3 rounded-xl border text-xs font-bold flex items-center gap-2"></div>
 
         <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-3 sticky bottom-0 bg-slate-900 pb-1">
@@ -3890,15 +3909,15 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261209_v811"></script>
-  <script src="app.js?v=20261209_v811"></script>
+  <script src="data.js?v=20261211_v820"></script>
+  <script src="app.js?v=20261211_v820"></script>
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
     // 1. Service Worker Registration & Seamless Background Update (NO forced mid-session reload!)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261209_v811')
+        navigator.serviceWorker.register('./sw.js?v=20261211_v820')
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}

@@ -1,0 +1,49 @@
+# Araij Manager Pro — 100% Free Forever Cloudflare Workers + D1 SQLite + Static Assets Config
+# Leaves server.js / Railway 100% untouched while providing a parallel 0ms global serverless deployment!
+
+name = "araij-manager"
+main = "cloudflare/worker.js"
+compatibility_date = "2025-02-14"
+workers_dev = true
+
+# Unlimited free static PWA hosting at Cloudflare Edge (Cairo / Alexandria / 300+ cities)
+[assets]
+directory = "./www"
+binding = "ASSETS"
+html_handling = "none"
+not_found_handling = "none"
+run_worker_first = [
+  "/",
+  "/index.html",
+  "/landing",
+  "/for-centers",
+  "/for-teachers",
+  "/app",
+  "/app/*",
+  "/login",
+  "/parent",
+  "/parent/*",
+  "/ws",
+  "/api/*",
+  "/pdf-report/*"
+]
+
+# Free Cloudflare D1 Cloud SQLite Database (5 GB free storage, 5M reads/day free)
+[[d1_databases]]
+binding = "DB"
+database_name = "araij-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Free SQLite-backed Hibernating WebSockets Durable Object for 0ms Real-Time Multi-Device Sync
+[durable_objects]
+bindings = [
+  { name = "LIVE_ROOM", class_name = "AraijLiveRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AraijLiveRoom"]
+
+# Free Cron Trigger every 5 minutes to run the 2-Hour Auto-Absent Sweep even when all browsers are closed
+[triggers]
+crons = ["*/5 * * * *"]

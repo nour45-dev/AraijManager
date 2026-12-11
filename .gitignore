@@ -17,3 +17,6 @@ android/.gradle/
 www/
 *.db-shm
 *.db-wal
+.wrangler/
+cloudflare/latest_full_backup.json
+cloudflare/seed.sql

@@ -3924,20 +3924,21 @@ async function fetchLatestStudentsFromCentralServer(isSilent = false, forceFull 
           return mergedSt;
         });
 
-        // Preserve any valid local student not yet on the server (and push to server if missing!)
+        // Preserve any valid local student not yet on the server (and auto-heal missing students to server in one clean batch!)
         const serverCodeSet = new Set(merged.map(s => String(s.code || '').trim()));
+        const missingToHeal = [];
         Object.keys(overridesMap).forEach(code => {
           const c = String(code || '').trim();
           const locSt = overridesMap[code];
           if (c && !serverCodeSet.has(c) && !deletedCodes.includes(c) && locSt && locSt.name && String(locSt.name).trim().length >= 2 && !String(locSt.name).includes('غير مسمى')) {
             merged.unshift(locSt);
             serverCodeSet.add(c);
-            // Heal the server if this student was registered recently or is in pendingCodes
-            if (pendingCodes.has(c) || (locSt._lastLocalSaveTime && (Date.now() - locSt._lastLocalSaveTime < 600000))) {
-              sendToRailwayServer('add_student', { student: locSt });
-            }
+            missingToHeal.push(locSt);
           }
         });
+        if (missingToHeal.length > 0 && navigator.onLine) {
+          sendToRailwayServer('batch_update_students', { students: missingToHeal });
+        }
 
         try {
           safeSetLocalStorage('araij_students_overrides', JSON.stringify(overridesMap));
@@ -4972,32 +4973,125 @@ function sanitizeRailwayUrl(raw) {
 }
 
 function getRailwayServerUrl() {
-  // 1. If currently loaded via https or http on the web (e.g. Railway domain), use current origin!
+  // 0. Respect an explicit custom cloud URL if user pasted one in settings (unless running directly on that same web origin)
+  const custom = localStorage.getItem('araij_railway_url');
+
+  // 1. If currently loaded via https or http on the web (Railway, Cloudflare Workers/Pages, or local dev server), use current origin!
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
     const host = window.location.hostname || '';
     if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
       return sanitizeRailwayUrl(window.location.origin);
     }
-  }
-
-  // 2. Capacitor APK (capacitor://localhost or ionic://) — always use Railway
-  if (window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:' || window.location.protocol === 'file:') {
-    const custom = localStorage.getItem('araij_railway_url');
-    if (custom && custom.trim() && !custom.includes('192.168.')) {
-      return sanitizeRailwayUrl(custom);
+    if (window.location.port) {
+      return sanitizeRailwayUrl(window.location.origin);
     }
-    return sanitizeRailwayUrl(DEFAULT_RAILWAY_URL || 'https://araijmanager.up.railway.app');
   }
 
-  // 3. Otherwise check localStorage
-  const custom = localStorage.getItem('araij_railway_url');
+  // 2. Capacitor APK (capacitor://localhost or ionic://) or file://
   if (custom && custom.trim() && !custom.includes('192.168.')) {
     return sanitizeRailwayUrl(custom);
   }
 
-  // 4. Fallback to official Railway server URL
+  // 3. Fallback to official server URL
   return sanitizeRailwayUrl(DEFAULT_RAILWAY_URL || 'https://araijmanager.up.railway.app');
 }
+
+function exportFullLocalBackupJson() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    centerName: window.CENTER_SETTINGS?.centerName || 'سنتر الأرائج التعليمي',
+    activeMonth: currentActiveMonth,
+    count: allStudents.length,
+    pricingRules: window.PRICING_RULES || {},
+    offlinePendingQueue: getOfflineSyncQueue(),
+    students: allStudents
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `نسخة_احتياطية_سنتر_الأرائج_${new Date().toISOString().slice(0, 10)}_${allStudents.length}_طالب.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => a.remove(), 2000);
+  showToast(`💾 تم تحميل نسخة احتياطية كاملة (${allStudents.length} طالب) بنجاح!`);
+}
+window.exportFullLocalBackupJson = exportFullLocalBackupJson;
+
+async function pushAllDeviceStudentsToActiveCloud() {
+  if (window.IS_DEMO_MODE) {
+    showToast('⚠️ هذه الميزة مخصصة للبيانات الفعلية وليس الوضع التجريبي');
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast('📴 يرجى الاتصال بالإنترنت أولاً لرفع النسخة الكاملة للسحابة');
+    return;
+  }
+  const srvUrl = getRailwayServerUrl();
+  showToast(`⏳ جاري رفع ودمج (${allStudents.length}) طالب إلى السحابة (${srvUrl})...`);
+  try {
+    const res = await fetch(`${srvUrl}/api/admin/import-backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ students: allStudents })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      showToast(`🎉 تم رفع ودمج (${json.imported || allStudents.length}) طالب بنجاح على السحابة بدون أي فقدان!`);
+      return;
+    }
+    // Fallback to batch_update_students if target server doesn't have import-backup yet
+    sendToRailwayServer('batch_update_students', { students: allStudents });
+    showToast(`✅ تم إرسال (${allStudents.length}) طالب للمزامنة مع السحابة!`);
+  } catch (e) {
+    showToast('⚠️ تعذر الاتصال بالسيرفر لرفع النسخة حالياً');
+  }
+}
+window.pushAllDeviceStudentsToActiveCloud = pushAllDeviceStudentsToActiveCloud;
+
+function importFullBackupJsonFile(inputEl) {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    try {
+      const parsed = JSON.parse(String(ev.target?.result || '{}'));
+      const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.students) ? parsed.students : []);
+      if (incoming.length === 0) {
+        alert('الملف لا يحتوي على قائمة طلاب صالحة');
+        return;
+      }
+      const curMap = new Map(allStudents.map(s => [String(s.code).trim(), s]));
+      incoming.forEach(st => {
+        if (!st || !st.code || !st.name) return;
+        const c = String(st.code).trim();
+        const ex = curMap.get(c);
+        const merged = ex ? mergeStudentClientDeep(ex, st, false) : st;
+        rebuildStudentSummaries(merged);
+        curMap.set(c, merged);
+      });
+      allStudents = Array.from(curMap.values());
+      allStudents.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar', { numeric: true, sensitivity: 'base' }));
+      const ov = {};
+      allStudents.forEach(s => { ov[s.code] = s; });
+      safeSetLocalStorage('araij_students_overrides', JSON.stringify(ov));
+      safeSetLocalStorage('araij_full_students_db', JSON.stringify(allStudents));
+      AraijOfflineVault.saveStudentsSnapshot(allStudents);
+      applyFilters();
+      updateKPIStats();
+      renderAttendanceMatrix();
+      showToast(`✅ تم دمج (${incoming.length}) طالب محلياً بنجاح! جاري المزامنة مع السحابة...`);
+      if (navigator.onLine && !window.IS_DEMO_MODE) {
+        await pushAllDeviceStudentsToActiveCloud();
+      }
+    } catch (e) {
+      alert('تعذر قراءة ملف النسخة الاحتياطية: ' + e.message);
+    } finally {
+      inputEl.value = '';
+    }
+  };
+  reader.readAsText(file, 'utf-8');
+}
+window.importFullBackupJsonFile = importFullBackupJsonFile;
 
 function onRailwayUrlInputChanged(val) {
   const clean = sanitizeRailwayUrl(val);
