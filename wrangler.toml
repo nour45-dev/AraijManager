@@ -32,7 +32,7 @@ run_worker_first = [
 [[d1_databases]]
 binding = "DB"
 database_name = "araij-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "20ae07c3-d52e-4130-b699-2aba396ec185"
 
 # Free SQLite-backed Hibernating WebSockets Durable Object for 0ms Real-Time Multi-Device Sync
 [durable_objects]

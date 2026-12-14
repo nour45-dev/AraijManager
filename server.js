@@ -101,7 +101,7 @@ const DEFAULT_PRICING_RULES = {
   defaultSessionPrice: 50,
   defaultMonthPrice: 300,
   defaultCenterPct: 25,
-  autoAbsentEnabled: true,
+  autoAbsentEnabled: false,
   autoAbsentMinutes: 120,
   gradePrices: {
     'ث1': { sessionPrice: 50, monthPrice: 300 },
@@ -116,6 +116,7 @@ const SESSION_ORDINALS_AR = ['الأولى', 'الثانية', 'الثالثة',
 let centerSettingsCache = JSON.parse(JSON.stringify(DEFAULT_CENTER_SETTINGS));
 let pricingRules = JSON.parse(JSON.stringify(DEFAULT_PRICING_RULES));
 let activeSessionTimers = {};
+let serverRepairEpoch = 'v8.3.0_boot';
 let waGatewayConfig = { provider: 'none', instanceId: '', token: '' };
 const demoSharedReports = new Map();
 const customTeachersSet = new Set();
@@ -244,7 +245,7 @@ function saveDeletedCodes() {
 // 1. Initialize Students Database
 function initDatabase() {
   try {
-    const fromDb = dbInstance.getAllStudents('شهر 11 (نوفمبر)');
+    const fromDb = dbInstance.getAllStudents('شهر 12 (ديسمبر)');
     if (fromDb && fromDb.length >= 500) {
       students = fromDb.filter(s => s && s.name && !deletedCodes.includes(String(s.code || '').trim()));
       console.log(`[DB] Loaded ${students.length} valid students from SQLite database`);
@@ -515,14 +516,65 @@ function normalizeMonthKeyServer(name) {
   if (s.includes('11') || s.includes('نوفمبر')) return 'شهر 11 (نوفمبر)';
   if (s.includes('12') || s.includes('ديسمبر')) return 'شهر 12 (ديسمبر)';
   if (s.includes('9') || s.includes('سبتمبر')) return 'شهر 9 (سبتمبر)';
-  if (s.includes('يناير') || s === 'شهر 1' || s === '1') return 'شهر 1';
+  if (s.includes('2') || s.includes('فبراير')) return 'شهر 2 (فبراير)';
+  if (s.includes('3') || s.includes('مارس')) return 'شهر 3 (مارس)';
+  if (s.includes('4') || s.includes('أبريل') || s.includes('ابريل')) return 'شهر 4 (أبريل)';
+  if (s.includes('5') || s.includes('مايو')) return 'شهر 5 (مايو)';
+  if (s.includes('يناير')) return 'شهر 1 (يناير)';
+  if (s === 'شهر 1' || s === '1') return 'شهر 1';
   return s;
 }
 
+function isAbsentMarkServer(val) {
+  const s = String(val || '').trim();
+  return s === 'غ' || s === 'غائب' || s === 'غايب' || s === 'غياب';
+}
+
 // Deep non-destructive merge of student records to preserve multi-month attendance while honoring subject removals
-function mergeStudentDeep(existingSt, incomingSt) {
+function mergeStudentDeep(existingSt, incomingSt, bulkTarget = null) {
   if (!existingSt) return incomingSt;
   if (!incomingSt) return existingSt;
+
+  // Fast path: When saving Bulk Attendance for one specific (subject, month, sessionIdx), ONLY mutate that exact cell!
+  if (bulkTarget && bulkTarget.subject && bulkTarget.month && bulkTarget.sessionIdx !== undefined) {
+    const tSubCanon = canonicalSubject(bulkTarget.subject) || bulkTarget.subject;
+    const tMonthNorm = normalizeMonthKeyServer(bulkTarget.month) || bulkTarget.month;
+    const tIdx = Number(bulkTarget.sessionIdx);
+    if (tIdx >= 0 && tIdx < 8) {
+      const cloned = JSON.parse(JSON.stringify(existingSt));
+      if (incomingSt.lastModifiedBy) cloned.lastModifiedBy = incomingSt.lastModifiedBy;
+      if (incomingSt.lastAction) cloned.lastAction = incomingSt.lastAction;
+      if (incomingSt.lastActionTime) cloned.lastActionTime = incomingSt.lastActionTime;
+      if (!cloned.academicSubjects) cloned.academicSubjects = {};
+      const inSubs = incomingSt.academicSubjects || {};
+      const inSubObj = inSubs[tSubCanon] || inSubs[bulkTarget.subject];
+      if (!cloned.academicSubjects[tSubCanon] && inSubObj && inSubObj.teacher) {
+        cloned.academicSubjects[tSubCanon] = {
+          teacher: cleanTeacher(inSubObj.teacher) || inSubObj.teacher,
+          sessions: Array(8).fill(''),
+          months: {},
+          paidMonths: {}
+        };
+      }
+      const targetSubObj = cloned.academicSubjects[tSubCanon];
+      if (targetSubObj && inSubObj && inSubObj.months) {
+        const inM = inSubObj.months[tMonthNorm] || inSubObj.months[bulkTarget.month];
+        if (Array.isArray(inM)) {
+          if (!targetSubObj.months) targetSubObj.months = {};
+          if (!Array.isArray(targetSubObj.months[tMonthNorm])) targetSubObj.months[tMonthNorm] = Array(8).fill('');
+          while (targetSubObj.months[tMonthNorm].length < 8) targetSubObj.months[tMonthNorm].push('');
+          const nextCellVal = inM[tIdx] !== undefined && inM[tIdx] !== null ? String(inM[tIdx]).trim() : '';
+          targetSubObj.months[tMonthNorm][tIdx] = (nextCellVal === '_' ? '' : nextCellVal);
+          if (tMonthNorm.includes('12') || (!targetSubObj.months['شهر 12 (ديسمبر)'] && tMonthNorm.includes('11'))) {
+            targetSubObj.sessions = [...targetSubObj.months[tMonthNorm]];
+          }
+        }
+      }
+      cloned._metrics = computeStudentMetrics(cloned.academicSubjects);
+      rebuildStudentSummary(cloned);
+      return cloned;
+    }
+  }
 
   const merged = { ...existingSt, ...incomingSt };
   if (merged.phone) merged.phone = cleanPhone(merged.phone);
@@ -556,20 +608,8 @@ function mergeStudentDeep(existingSt, incomingSt) {
         };
       } else {
         const finalTeacher = (inSub.teacher && !inSub.teacher.includes('مدرس المادة')) ? cleanTeacher(inSub.teacher, canon) : (exSub.teacher || '');
-        
-        // Merge sessions non-destructively
-        const sessions = Array.isArray(exSub.sessions) ? [...exSub.sessions] : ['', '', '', '', '', '', '', ''];
-        while (sessions.length < 8) sessions.push('');
-        if (Array.isArray(inSub.sessions)) {
-          for (let i = 0; i < 8; i++) {
-            const val = inSub.sessions[i];
-            if (val !== undefined && val !== null && String(val).trim() !== '' && String(val).trim() !== '_') {
-              sessions[i] = String(val).trim();
-            }
-          }
-        }
 
-        // Merge months non-destructively
+        // Merge months non-destructively while protecting human-recorded Present/Exam marks from stale Absent snapshots
         const months = {};
         Object.keys(exSub.months || {}).forEach(mName => {
           const normM = normalizeMonthKeyServer(mName);
@@ -588,14 +628,30 @@ function mergeStudentDeep(existingSt, incomingSt) {
             
             if (Array.isArray(inSub.months[mName])) {
               for (let i = 0; i < 8; i++) {
-                const val = inSub.months[mName][i];
-                if (val !== undefined && val !== null && String(val).trim() !== '' && String(val).trim() !== '_') {
-                  months[normM][i] = String(val).trim();
+                const rawVal = inSub.months[mName][i];
+                const val = (rawVal !== undefined && rawVal !== null) ? String(rawVal).trim() : '';
+                if (val !== '' && val !== '_') {
+                  const curExisting = String(months[normM][i] || '').trim();
+                  // CRITICAL PROTECTION: In full-student background/offline merges, NEVER overwrite a Present mark or Exam Score with 'غ'!
+                  if (isAttendancePresentMarkServer(curExisting) && isAbsentMarkServer(val)) {
+                    continue;
+                  }
+                  months[normM][i] = val;
                 }
               }
             }
           });
         }
+
+        // Derive primary sessions cleanly from active month (never blindly mix sessions across months)
+        const decArr = months['شهر 12 (ديسمبر)'];
+        const novArr = months['شهر 11 (نوفمبر)'];
+        const octArr = months['شهر 10 (أكتوبر)'];
+        const sessions = (Array.isArray(decArr) && decArr.some(Boolean))
+          ? [...decArr]
+          : ((Array.isArray(novArr) && novArr.some(Boolean))
+              ? [...novArr]
+              : ((Array.isArray(octArr) && octArr.some(Boolean)) ? [...octArr] : Array(8).fill('')));
 
         const paidMonths = { ...(exSub.paidMonths || {}) };
         if (inSub.paidMonths && typeof inSub.paidMonths === 'object') {
@@ -865,8 +921,8 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
         while (subObj.months[normM].length < 8) subObj.months[normM].push('');
         const oldVal = String(subObj.months[normM][sIdx] || '').trim();
 
-        // Trigger 2-hour auto-absent timer if transitioning to Present
-        if (isAttendancePresentMarkServer(val) && !isAttendancePresentMarkServer(oldVal)) {
+        // Trigger live QR session timer ONLY when explicitly scanned via live QR gate (never on historical/table edits)
+        if (payload.fromQrScanner === true && isAttendancePresentMarkServer(val) && !isAttendancePresentMarkServer(oldVal)) {
           const fakeIncoming = {
             grade: targetSt.grade,
             academicSubjects: {
@@ -880,7 +936,7 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
         }
 
         subObj.months[normM][sIdx] = val;
-        if (normM.includes('11')) {
+        if (normM.includes('12') || (!subObj.months['شهر 12 (ديسمبر)'] && normM.includes('11'))) {
           if (!Array.isArray(subObj.sessions)) subObj.sessions = Array(8).fill('');
           while (subObj.sessions.length < 8) subObj.sessions.push('');
           subObj.sessions[sIdx] = val;
@@ -911,11 +967,9 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
     const code = String(updated.code || '').trim();
     const idx = students.findIndex(s => String(s.code).trim() === code);
     if (idx >= 0) {
-      detectAndStartSessionTimers(students[idx], updated, byUser);
       students[idx] = mergeStudentDeep(students[idx], updated);
       changedStudents.push(students[idx]);
     } else {
-      detectAndStartSessionTimers(null, updated, byUser);
       rebuildStudentSummary(updated);
       students.unshift(updated);
       changedStudents.push(updated);
@@ -962,15 +1016,14 @@ function handleSyncAction(action, payload, byUser = 'مشرف', sourceWs = null,
 
   } else if (action === 'batch_update_students' || action === 'bulk_session') {
     const batchList = payload.students || [];
+    const bulkTarget = payload.bulkTarget || null;
     batchList.forEach(st => {
       const code = String(st.code || '').trim();
       const idx = students.findIndex(s => String(s.code).trim() === code);
       if (idx >= 0) {
-        detectAndStartSessionTimers(students[idx], st, byUser);
-        students[idx] = mergeStudentDeep(students[idx], st);
+        students[idx] = mergeStudentDeep(students[idx], st, bulkTarget);
         changedStudents.push(students[idx]);
       } else {
-        detectAndStartSessionTimers(null, st, byUser);
         rebuildStudentSummary(st);
         students.unshift(st);
         changedStudents.push(st);
@@ -1157,6 +1210,7 @@ function parseAcademicSubjectsFromSummary(subjectsSummary, teachersSummary) {
 
         const sessRegex = /\[(شهر\s*[^:]+|حصص):\s*([^\]]*)\]/g;
         let sessMatch;
+        let hasExplicitMonthTags = false;
         while ((sessMatch = sessRegex.exec(tPart)) !== null) {
           const tag = sessMatch[1].trim();
           const rawSess = sessMatch[2].split(',').map(s => s.trim());
@@ -1166,14 +1220,11 @@ function parseAcademicSubjectsFromSummary(subjectsSummary, teachersSummary) {
           }
           if (tag === 'حصص') {
             primarySessions = [...parsed];
-            if (!months['شهر 11 (نوفمبر)']) months['شهر 11 (نوفمبر)'] = ['', '', '', '', '', '', '', ''];
-            for (let i = 0; i < 8; i++) {
-              if (parsed[i]) months['شهر 11 (نوفمبر)'][i] = parsed[i];
-            }
           } else if (tag === 'شهر 1' || tag === 'شهر 9 (سبتمبر)' || tag === 'شهر 9') {
+            hasExplicitMonthTags = true;
             if (!months['شهر 9 (سبتمبر)']) months['شهر 9 (سبتمبر)'] = [...parsed];
-            if (!months['شهر 1']) months['شهر 1'] = [...parsed];
           } else {
+            hasExplicitMonthTags = true;
             const normTag = normalizeMonthKeyServer(tag);
             if (!months[normTag]) months[normTag] = ['', '', '', '', '', '', '', ''];
             for (let i = 0; i < 8; i++) {
@@ -1186,7 +1237,7 @@ function parseAcademicSubjectsFromSummary(subjectsSummary, teachersSummary) {
         const cleanT = cleanTeacher(tPart);
         // Only keep if cleanT is a real non-dummy teacher
         if (cleanT && !cleanT.includes('مدرس المادة')) {
-          if (primarySessions && primarySessions.some(Boolean)) {
+          if (!hasExplicitMonthTags && primarySessions && primarySessions.some(Boolean)) {
             if (!months['شهر 11 (نوفمبر)']) months['شهر 11 (نوفمبر)'] = ['', '', '', '', '', '', '', ''];
             for (let i = 0; i < 8; i++) {
               if (primarySessions[i] && !months['شهر 11 (نوفمبر)'][i]) {
@@ -1196,12 +1247,13 @@ function parseAcademicSubjectsFromSummary(subjectsSummary, teachersSummary) {
           }
           const octFinal = months['شهر 10 (أكتوبر)'] || ['', '', '', '', '', '', '', ''];
           const novFinal = months['شهر 11 (نوفمبر)'] || ['', '', '', '', '', '', '', ''];
+          const decFinal = months['شهر 12 (ديسمبر)'];
           months['شهر 10 (أكتوبر)'] = octFinal;
           months['شهر 11 (نوفمبر)'] = novFinal;
-          if (!months['شهر 9 (سبتمبر)']) months['شهر 9 (سبتمبر)'] = [...octFinal];
-          if (!months['شهر 1']) months['شهر 1'] = [...octFinal];
 
-          const sessions = novFinal.some(Boolean) ? [...novFinal] : (octFinal.some(Boolean) ? [...octFinal] : (primarySessions || ['', '', '', '', '', '', '', '']));
+          const sessions = (Array.isArray(decFinal) && decFinal.some(Boolean))
+            ? [...decFinal]
+            : (novFinal.some(Boolean) ? [...novFinal] : (octFinal.some(Boolean) ? [...octFinal] : (primarySessions || ['', '', '', '', '', '', '', ''])));
 
           if (!result[canon]) {
             result[canon] = {
@@ -1531,7 +1583,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '8.2.0',
+    version: '8.3.0',
+    repairEpoch: serverRepairEpoch,
     dataVersion: serverDataVersion,
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
@@ -2399,12 +2452,13 @@ app.get('/api/students', (req, res) => {
   const sinceV = Number(req.query.sinceVersion || 0);
   const active = students.filter(s => !deletedCodes.includes(String(s.code || '').trim()));
   if (sinceV > 0 && sinceV === serverDataVersion) {
-    return res.json({ status: 'not_modified', version: serverDataVersion, dataVersion: serverDataVersion, count: active.length });
+    return res.json({ status: 'not_modified', version: serverDataVersion, dataVersion: serverDataVersion, repairEpoch: serverRepairEpoch, count: active.length });
   }
   res.json({
     status: 'success',
     version: serverDataVersion,
     dataVersion: serverDataVersion,
+    repairEpoch: serverRepairEpoch,
     count: active.length,
     students: active
   });
@@ -2447,6 +2501,106 @@ app.post('/api/admin/import-backup', (req, res) => {
   res.json({ status: 'success', imported: incomingList.length, dataVersion: serverDataVersion, ...result });
 });
 
+app.get('/api/admin/raw-attendance-dump', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const dump = await dbInstance.getRawAttendanceDump();
+    let sheetsRows = null;
+    if (req.query.includeSheets === '1' && GOOGLE_APPS_SCRIPT_URL) {
+      try {
+        const sRes = await fetch(`${GOOGLE_APPS_SCRIPT_URL}?action=get_all&_t=${Date.now()}`);
+        const sJson = await sRes.json();
+        sheetsRows = Array.isArray(sJson) ? sJson : (sJson.students || sJson.data || []);
+      } catch (se) {
+        dump.sheetsError = se.message;
+      }
+    }
+    res.json({ status: 'success', ...dump, sheetsRows });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.post('/api/admin/replace-clean-db', async (req, res) => {
+  try {
+    const incomingList = Array.isArray(req.body.students) ? req.body.students : [];
+    if (incomingList.length < 100) {
+      return res.status(400).json({ status: 'error', message: 'Safety check: clean replace requires at least 100 students' });
+    }
+    const nextEpoch = String(req.body.repairEpoch || ('v8.3.0_repaired_' + Date.now())).trim();
+    const cleanedList = incomingList.map(st => {
+      const c = JSON.parse(JSON.stringify(st));
+      if (c.phone) c.phone = cleanPhone(c.phone);
+      if (c.parentPhone) c.parentPhone = cleanPhone(c.parentPhone);
+      if (c.academicSubjects) {
+        c._metrics = computeStudentMetrics(c.academicSubjects);
+        rebuildStudentSummary(c);
+      }
+      return c;
+    });
+
+    students = cleanedList;
+    activeSessionTimers = {};
+    pricingRules.autoAbsentEnabled = false;
+    serverRepairEpoch = nextEpoch;
+
+    if (req.body.purgeAutoAbsentLogs !== false) {
+      auditLogs = (auditLogs || []).filter(l => {
+        const id = String(l?.id || '');
+        const act = String(l?.actionType || l?.action || '');
+        const usr = String(l?.userName || l?.user || '');
+        return !id.startsWith('log_autoabs_') && !act.includes('غياب تلقائي') && !usr.includes('التلقائي');
+      });
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('ar-EG');
+      const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      auditLogs.unshift({
+        id: 'log_repair_' + Date.now(),
+        userName: 'إدارة النظام',
+        actionType: 'تصحيح وتطهير قاعدة بيانات الحضور',
+        details: `تم تطهير سجلات الغياب التلقائي الخاطئة واستعادة بيانات الحضور الصحيحة لـ (${students.length}) طالب`,
+        studentCode: '',
+        studentName: '',
+        dateStr,
+        timeStr,
+        fullTime: `${dateStr} - ${timeStr}`
+      });
+      saveAuditLogs();
+    }
+
+    await dbInstance.replaceAllStudentsClean(students);
+    await dbInstance.setSetting('activeSessionTimers', {}).catch(() => {});
+    await dbInstance.setSetting('pricingRules', pricingRules).catch(() => {});
+    await dbInstance.setSetting('repairEpoch', serverRepairEpoch).catch(() => {});
+    saveDatabase(null, false);
+
+    broadcast({
+      type: 'FORCE_CLEAN_RELOAD',
+      repairEpoch: serverRepairEpoch,
+      dataVersion: serverDataVersion,
+      studentsCount: students.length,
+      timestamp: Date.now()
+    });
+    broadcast({
+      type: 'SESSION_TIMERS_UPDATE',
+      timers: [],
+      autoAbsentMinutes: Number(pricingRules.autoAbsentMinutes) || 120,
+      timestamp: Date.now()
+    });
+
+    res.json({
+      status: 'success',
+      replacedCount: students.length,
+      repairEpoch: serverRepairEpoch,
+      dataVersion: serverDataVersion,
+      dbEngine: dbInstance.engine
+    });
+  } catch (err) {
+    console.error('[Admin Replace Clean DB] Error:', err);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
 app.get('/api/audit', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({
@@ -2482,12 +2636,13 @@ app.get('/api/get_students', (req, res) => {
   const sinceV = Number(req.query.sinceVersion || 0);
   const active = students.filter(s => !deletedCodes.includes(String(s.code || '').trim()));
   if (sinceV > 0 && sinceV === serverDataVersion) {
-    return res.json({ status: 'not_modified', version: serverDataVersion, dataVersion: serverDataVersion, count: active.length });
+    return res.json({ status: 'not_modified', version: serverDataVersion, dataVersion: serverDataVersion, repairEpoch: serverRepairEpoch, count: active.length });
   }
   return res.json({
     status: 'success',
     version: serverDataVersion,
     dataVersion: serverDataVersion,
+    repairEpoch: serverRepairEpoch,
     count: active.length,
     students: active
   });
@@ -2566,20 +2721,24 @@ async function startServer() {
       }
       if (savedSettings.pricingRules && typeof savedSettings.pricingRules === 'object') {
         pricingRules = Object.assign({}, DEFAULT_PRICING_RULES, savedSettings.pricingRules, {
+          autoAbsentEnabled: savedSettings.pricingRules._v83ExplicitAutoAbsent ? Boolean(savedSettings.pricingRules.autoAbsentEnabled) : false,
           gradePrices: Object.assign({}, DEFAULT_PRICING_RULES.gradePrices, savedSettings.pricingRules.gradePrices || {}),
           teacherRules: savedSettings.pricingRules.teacherRules || {}
         });
       }
-      if (savedSettings.activeSessionTimers && typeof savedSettings.activeSessionTimers === 'object') {
-        activeSessionTimers = savedSettings.activeSessionTimers;
+      if (savedSettings.repairEpoch) {
+        serverRepairEpoch = String(savedSettings.repairEpoch);
       }
+      // Clear any stale pre-v8.3 timers so historical syncs never fire auto-absent sweeps
+      activeSessionTimers = {};
+      await dbInstance.setSetting('activeSessionTimers', {}).catch(() => {});
     }
   } catch (e) {
     console.warn('[Settings] Load error:', e.message);
   }
   if (dbInstance.hasPostgres) {
     try {
-      const pgStudents = await dbInstance.pgGetAllStudents('شهر 11 (نوفمبر)');
+      const pgStudents = await dbInstance.pgGetAllStudents('شهر 12 (ديسمبر)');
       if (pgStudents && pgStudents.length > 0) {
         const pgDeleted = await dbInstance.pgGetDeletedCodes();
         if (pgDeleted.length > 0) {

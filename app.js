@@ -554,7 +554,8 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
         }
       });
     }
-    if (explicitSessions && Array.isArray(explicitSessions)) {
+    const hasAnyExplicitMonth = explicitMonths && typeof explicitMonths === 'object' && Object.keys(explicitMonths).length > 0;
+    if (!hasAnyExplicitMonth && explicitSessions && Array.isArray(explicitSessions)) {
       if (!mergedMonths['شهر 11 (نوفمبر)']) mergedMonths['شهر 11 (نوفمبر)'] = Array(8).fill('');
       for (let i = 0; i < 8; i++) {
         if (explicitSessions[i] && !mergedMonths['شهر 11 (نوفمبر)'][i]) {
@@ -564,18 +565,21 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
     }
     const novFinal = mergedMonths['شهر 11 (نوفمبر)'] || Array(8).fill('');
     const octFinal = mergedMonths['شهر 10 (أكتوبر)'] || Array(8).fill('');
+    const decFinal = mergedMonths['شهر 12 (ديسمبر)'];
     mergedMonths['شهر 11 (نوفمبر)'] = novFinal;
     mergedMonths['شهر 10 (أكتوبر)'] = octFinal;
-    if (!mergedMonths['شهر 9 (سبتمبر)']) mergedMonths['شهر 9 (سبتمبر)'] = [...octFinal];
-    if (!mergedMonths['شهر 1']) mergedMonths['شهر 1'] = [...octFinal];
 
-    const finalSessions = novFinal.some(Boolean) ? [...novFinal] : (octFinal.some(Boolean) ? [...octFinal] : [...sessions]);
+    const finalSessions = (Array.isArray(decFinal) && decFinal.some(Boolean))
+      ? [...decFinal]
+      : (novFinal.some(Boolean) ? [...novFinal] : (octFinal.some(Boolean) ? [...octFinal] : [...sessions]));
+    const preservedPaidMonths = (old && old.paidMonths && typeof old.paidMonths === 'object') ? { ...old.paidMonths } : {};
 
     if (!result[canon]) {
       result[canon] = {
         teacher: finalTeacher,
         sessions: finalSessions,
-        months: mergedMonths
+        months: mergedMonths,
+        paidMonths: preservedPaidMonths
       };
     } else {
       if (explicitTeacher) result[canon].teacher = finalTeacher;
@@ -595,6 +599,8 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
           }
         }
       });
+      if (!result[canon].paidMonths) result[canon].paidMonths = {};
+      Object.assign(result[canon].paidMonths, preservedPaidMonths);
     }
   }
 
@@ -609,6 +615,7 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
         let teacherPart = part.substring(slashIdx + 1).trim();
         let parsedSessions = null;
         const parsedMonths = {};
+        let sawExplicitMonthTag = false;
 
         // Extract all month or session tags
         const regex = /\[(شهر\s*[^:]+|حصص):\s*([^\]]*)\]/g;
@@ -621,16 +628,11 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
 
           if (tag === 'حصص') {
             parsedSessions = parsed;
-            if (!parsedMonths['شهر 11 (نوفمبر)']) parsedMonths['شهر 11 (نوفمبر)'] = [...parsed];
-            else {
-              for (let i = 0; i < 8; i++) {
-                if (parsed[i]) parsedMonths['شهر 11 (نوفمبر)'][i] = parsed[i];
-              }
-            }
           } else if (tag === 'شهر 1' || tag === 'شهر 9 (سبتمبر)' || tag === 'شهر 9') {
+            sawExplicitMonthTag = true;
             if (!parsedMonths['شهر 9 (سبتمبر)']) parsedMonths['شهر 9 (سبتمبر)'] = [...parsed];
-            if (!parsedMonths['شهر 1']) parsedMonths['شهر 1'] = [...parsed];
           } else {
+            sawExplicitMonthTag = true;
             const normTag = normalizeMonthKey(tag) || tag;
             parsedMonths[normTag] = parsed;
             if (typeof CENTER_MONTHS !== 'undefined' && !CENTER_MONTHS.includes(normTag)) {
@@ -638,6 +640,9 @@ function parseSubjectsFromSummary(subjectsSummary, teachersSummary, existingAcad
               try { localStorage.setItem('araij_center_months', JSON.stringify(CENTER_MONTHS)); } catch(e) {}
             }
           }
+        }
+        if (!sawExplicitMonthTag && parsedSessions && parsedSessions.some(Boolean)) {
+          parsedMonths['شهر 11 (نوفمبر)'] = [...parsedSessions];
         }
         teacherPart = teacherPart.replace(/\[(شهر\s*[^:]+|حصص):\s*([^\]]*)\]/g, '').trim();
 
@@ -2212,17 +2217,6 @@ function mergeStudentClientDeep(existingSt, incomingSt, honorSubjectRemoval = fa
       } else {
         const finalTeacher = cleanTeacherName(inSub.teacher || exSub.teacher, canon);
 
-        const sessions = Array.isArray(exSub.sessions) ? [...exSub.sessions] : ["", "", "", "", "", "", "", ""];
-        while (sessions.length < 8) sessions.push("");
-        if (Array.isArray(inSub.sessions)) {
-          for (let i = 0; i < 8; i++) {
-            const val = inSub.sessions[i];
-            if (val !== undefined && val !== null && String(val).trim() !== "" && String(val).trim() !== "_") {
-              sessions[i] = String(val).trim();
-            }
-          }
-        }
-
         const months = {};
         Object.keys(exSub.months || {}).forEach(mName => {
           const normM = normalizeMonthKey(mName) || mName;
@@ -2241,14 +2235,31 @@ function mergeStudentClientDeep(existingSt, incomingSt, honorSubjectRemoval = fa
 
             if (Array.isArray(inSub.months[mName])) {
               for (let i = 0; i < 8; i++) {
-                const val = inSub.months[mName][i];
-                if (val !== undefined && val !== null && String(val).trim() !== "" && String(val).trim() !== "_") {
-                  months[normM][i] = String(val).trim();
+                const rawVal = inSub.months[mName][i];
+                const val = (rawVal !== undefined && rawVal !== null) ? String(rawVal).trim() : "";
+                if (val !== "" && val !== "_") {
+                  const curEx = String(months[normM][i] || "").trim();
+                  const curExIsPresent = curEx !== "" && curEx !== "_" && curEx !== "-" && curEx !== "غ" && curEx !== "غائب" && curEx !== "غايب" && curEx !== "غياب";
+                  const incomingIsAbsent = val === "غ" || val === "غائب" || val === "غايب" || val === "غياب";
+                  // Protect human-recorded Present/Exam Score marks from stale Absent snapshots in non-targeted full merges
+                  if (curExIsPresent && incomingIsAbsent && !honorSubjectRemoval) {
+                    continue;
+                  }
+                  months[normM][i] = val;
                 }
               }
             }
           });
         }
+
+        const activeMKey = normalizeMonthKey(currentActiveMonth || 'شهر 12 (ديسمبر)') || 'شهر 12 (ديسمبر)';
+        const sessions = (Array.isArray(months[activeMKey]) && months[activeMKey].some(Boolean))
+          ? [...months[activeMKey]]
+          : ((Array.isArray(months['شهر 12 (ديسمبر)']) && months['شهر 12 (ديسمبر)'].some(Boolean))
+              ? [...months['شهر 12 (ديسمبر)']]
+              : ((Array.isArray(months['شهر 11 (نوفمبر)']) && months['شهر 11 (نوفمبر)'].some(Boolean))
+                  ? [...months['شهر 11 (نوفمبر)']]
+                  : ["", "", "", "", "", "", "", ""]));
 
         const paidMonths = { ...(exSub.paidMonths || {}) };
         if (inSub.paidMonths && typeof inSub.paidMonths === 'object') {
@@ -3412,7 +3423,7 @@ function saveCustomExamGrade() {
   closeSessionGradeModal();
 }
 
-function applySessionValue(code, subject, sessionIdx, val, month = null) {
+function applySessionValue(code, subject, sessionIdx, val, month = null, fromQrScanner = false) {
   const student = allStudents.find(s => s.code === code);
   if (!student) return;
 
@@ -3430,11 +3441,13 @@ function applySessionValue(code, subject, sessionIdx, val, month = null) {
 
   const subDataForSync = getEnrolledSubjectData(student.academicSubjects, subject);
   const teacherForSync = subDataForSync?.teacher || '';
-  try {
-    if (typeof ensureClientLocalSessionTimer === 'function') {
-      ensureClientLocalSessionTimer(student.grade, subject, teacherForSync, m, sessionIdx, val);
-    }
-  } catch (e) {}
+  if (fromQrScanner === true) {
+    try {
+      if (typeof ensureClientLocalSessionTimer === 'function') {
+        ensureClientLocalSessionTimer(student.grade, subject, teacherForSync, m, sessionIdx, val);
+      }
+    } catch (e) {}
+  }
 
   // 1. Send to Google Sheets (session log + update if no central server)
   syncToGoogleSheets('mark_session', { code, subject, sessionIdx, value: val, month: m, byUser: uName });
@@ -3449,7 +3462,8 @@ function applySessionValue(code, subject, sessionIdx, val, month = null) {
     teacher: teacherForSync,
     month: m,
     sessionIdx,
-    value: val
+    value: val,
+    fromQrScanner: Boolean(fromQrScanner)
   };
   sendToLanServer('update_session_cell', cellPayload);
   sendToRailwayServer('update_session_cell', cellPayload);
@@ -3844,6 +3858,25 @@ function syncWithCentralServer(action, payload) {
 }
 
 
+function purgeStaleClientOverridesForRepairEpoch(epoch) {
+  if (!epoch) return;
+  try {
+    localStorage.removeItem('araij_students_overrides');
+    localStorage.removeItem('araij_full_students_db');
+    localStorage.removeItem('araij_offline_session_timers');
+    localStorage.setItem('araij_repair_epoch', String(epoch));
+    window.ACTIVE_SESSION_TIMERS = [];
+    // Keep genuine offline edits in queue, only drop any old auto-absent batch sweeps
+    if (Array.isArray(_memorySyncQueue) && _memorySyncQueue.length > 0) {
+      _memorySyncQueue = _memorySyncQueue.filter(q => {
+        const u = String(q?.byUser || '');
+        return !u.includes('التلقائي') && !u.includes('النظام الآلي');
+      });
+      persistOfflineQueueState();
+    }
+  } catch (e) {}
+}
+
 let _lastServerDataVersion = Number(localStorage.getItem('araij_last_server_data_version') || 0) || 0;
 let _lastFocusVersionCheckAt = 0;
 
@@ -3875,6 +3908,16 @@ async function fetchLatestStudentsFromCentralServer(isSilent = false, forceFull 
     const res = await fetch(url, { cache: 'no-store' });
     if (res.ok) {
       const rawData = await res.json();
+      const srvEpoch = rawData && rawData.repairEpoch ? String(rawData.repairEpoch) : '';
+      const localEpoch = localStorage.getItem('araij_repair_epoch') || '';
+      const isRepairReset = Boolean(srvEpoch && srvEpoch !== localEpoch);
+      if (isRepairReset) {
+        purgeStaleClientOverridesForRepairEpoch(srvEpoch);
+        allStudents = [];
+        if (rawData && rawData.status === 'not_modified') {
+          return fetchLatestStudentsFromCentralServer(isSilent, true);
+        }
+      }
       if (rawData && (rawData.status === 'not_modified' || rawData.status === 'offline')) {
         if (rawData.status === 'not_modified' && !isSilent) {
           showToast('⚡ البيانات متطابقة ومحدثة بالكامل (0 استهلاك للباقة)');
@@ -5177,6 +5220,13 @@ function initLiveRailwaySync() {
           // heartbeat response — connection alive
           return;
         }
+        if (msg.type === 'FORCE_CLEAN_RELOAD') {
+          purgeStaleClientOverridesForRepairEpoch(msg.repairEpoch || ('v8.3_' + Date.now()));
+          allStudents = [];
+          fetchLatestStudentsFromCentralServer(true, true);
+          try { if (typeof renderDashboardSmartWidgets === 'function') renderDashboardSmartWidgets(); } catch (e) {}
+          return;
+        }
         if (msg.type === 'DATA_UPDATE') {
           handleIncomingLiveUpdate(msg);
         } else if (msg.type === 'SETTINGS_UPDATE' && msg.settings) {
@@ -5583,12 +5633,13 @@ function syncToGoogleSheets(action, payload, force = false) {
 }
 
 // Bulk / Batch sync to Google Sheets (fast dual batch + background sequential queue)
-function syncBulkStudentsToGoogleSheets(studentsList) {
+function syncBulkStudentsToGoogleSheets(studentsList, bulkTarget = null) {
   if (!studentsList || !Array.isArray(studentsList) || studentsList.length === 0) return;
 
   // 1. Send immediately to Live Railway Server (PRIMARY 0ms CROSS-DEVICE HUB)
   // هذا يُسبِّب broadcast بـ sound:true لكل المشرفين المتصلين
-  sendToRailwayServer('batch_update_students', { students: studentsList });
+  const syncPayload = bulkTarget ? { students: studentsList, bulkTarget } : { students: studentsList };
+  sendToRailwayServer('batch_update_students', syncPayload);
 
   // 2. Secondary dispatch to Google Sheets if configured and online (offline queueing is already handled once by sendToRailwayServer above!)
   const url = getGoogleAppsScriptUrl();
@@ -5600,7 +5651,7 @@ function syncBulkStudentsToGoogleSheets(studentsList) {
       body: JSON.stringify({ action: 'batch_update_students', students: studentsList })
     }).catch(() => {});
   } else if (url && !navigator.onLine && !getRailwayServerUrl()) {
-    addToOfflineSyncQueue('batch_update_students', { students: studentsList });
+    addToOfflineSyncQueue('batch_update_students', syncPayload);
   }
 }
 
@@ -9567,14 +9618,6 @@ function saveBulkSessionAttendance() {
       else if (vTrim) presentCount++;
 
       setStudentSubjectMonthSession(student, subject, targetMonth, sessionIdx, entry.finalVal);
-      if (vTrim && vTrim !== 'غ' && vTrim !== 'غائب') {
-        const subObj = getEnrolledSubjectData(student.academicSubjects, subject);
-        try {
-          if (typeof ensureClientLocalSessionTimer === 'function') {
-            ensureClientLocalSessionTimer(student.grade, subject, subObj?.teacher || '', targetMonth, sessionIdx, vTrim);
-          }
-        } catch (e) {}
-      }
 
       // Audit stamp
       student.lastModifiedBy = uName;
@@ -9587,9 +9630,9 @@ function saveBulkSessionAttendance() {
       savedCount++;
     });
 
-    // Dual Sync: Dispatch batch to Google Sheets + Railway Server for instant real-time sync across devices
+    // Dual Sync: Dispatch batch to Google Sheets + Railway Server with targeted cell scope (subject, targetMonth, sessionIdx)
     if (modifiedStudents.length > 0) {
-      syncBulkStudentsToGoogleSheets(modifiedStudents);
+      syncBulkStudentsToGoogleSheets(modifiedStudents, { subject, month: targetMonth, sessionIdx });
     }
 
     _selectedMatrixStatsSessionIdx = sessionIdx;
@@ -11799,7 +11842,7 @@ async function processScannedStudentCode(rawText, bypassCooldown = false) {
 
   const normMonth = normalizeMonthKey(month) || month || currentActiveMonth;
   const targetSubKey = st.academicSubjects[subject] ? subject : (Object.keys(st.academicSubjects || {}).find(k => (canonicalSubjectName(k) || k) === (canonicalSubjectName(subject) || subject)) || canonicalSubjectName(subject) || subject);
-  applySessionValue(st.code, targetSubKey, sessionIdx, '✓', normMonth);
+  applySessionValue(st.code, targetSubKey, sessionIdx, '✓', normMonth, true);
 
   let receipt = null;
   const sNum = sessionIdx + 1;
@@ -12441,22 +12484,10 @@ function executeLocalSessionAutoAbsentFinalize(timerObj, isManual = false) {
 }
 
 function checkClientOfflineAutoAbsentTimers() {
-  if (window.IS_DEMO_MODE) return;
-  if (window.PRICING_RULES && window.PRICING_RULES.autoAbsentEnabled === false) return;
-  // When connected online to Railway, server.js runs the authoritative sweep; when offline, phone runs it locally!
-  if (navigator.onLine && _isRailwayConnected) return;
-  const active = (window.ACTIVE_SESSION_TIMERS || []).filter(t => t && !t.finalizedAt);
-  if (!active.length) return;
-  const mins = Number((window.PRICING_RULES && window.PRICING_RULES.autoAbsentMinutes) || 120);
-  const now = Date.now();
-  active.forEach(t => {
-    if (now - (t.startedAt || 0) >= mins * 60000) {
-      const marked = executeLocalSessionAutoAbsentFinalize(t, false);
-      if (marked > 0) {
-        showToast(`⏱️ مر ساعتان على حصة ${t.subject} (${t.teacher}) — تم تسجيل غياب تلقائي لـ (${marked}) طالب!`);
-      }
-    }
-  });
+  // SAFETY: Disabled unprompted background offline auto-absent sweeps on individual phones,
+  // because an offline phone cannot see check-ins recorded on other supervisors' phones!
+  // Supervisors can always close a live QR session explicitly via "إغلاق الحصة الآن" (finalizeClassSessionNow).
+  return;
 }
 
 async function finalizeClassSessionNow(timerKey) {

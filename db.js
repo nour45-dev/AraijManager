@@ -15,28 +15,35 @@ try {
   console.warn('[DB] Native node:sqlite not available in this Node runtime.');
 }
 
-function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth = 'شهر 11 (نوفمبر)', paymentsRows = []) {
+function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, activeMonth = 'شهر 12 (ديسمبر)', paymentsRows = []) {
   const enrollmentsByCode = new Map();
   enrollmentsRows.forEach(e => {
-    const sc = e.studentCode || e.student_code;
+    const sc = String(e.studentCode || e.student_code || '').trim();
+    if (!sc) return;
     if (!enrollmentsByCode.has(sc)) enrollmentsByCode.set(sc, []);
     enrollmentsByCode.get(sc).push(e);
   });
 
-  const attMap = new Map();
+  // Group all months dynamically per (studentCode|subject) -> Map<monthName, Array(8)>
+  const attByStudentSub = new Map();
   attendanceRows.forEach(a => {
-    const sc = a.studentCode || a.student_code;
+    const sc = String(a.studentCode || a.student_code || '').trim();
     const sNum = a.sessionNum !== undefined ? a.sessionNum : a.session_num;
-    const k = `${sc}|${a.subject}|${a.month}`;
-    if (!attMap.has(k)) attMap.set(k, Array(8).fill(''));
-    const arr = attMap.get(k);
+    const sub = String(a.subject || '').trim();
+    const monthName = String(a.month || '').trim();
+    if (!sc || !sub || !monthName) return;
+    const subKey = `${sc}|${sub}`;
+    if (!attByStudentSub.has(subKey)) attByStudentSub.set(subKey, new Map());
+    const monthMap = attByStudentSub.get(subKey);
+    if (!monthMap.has(monthName)) monthMap.set(monthName, Array(8).fill(''));
+    const arr = monthMap.get(monthName);
     const idx = Number(sNum) - 1;
-    if (idx >= 0 && idx < 8) arr[idx] = a.mark;
+    if (idx >= 0 && idx < 8) arr[idx] = a.mark || '';
   });
 
   const payMap = new Map();
   (paymentsRows || []).forEach(p => {
-    const sc = p.studentCode || p.student_code;
+    const sc = String(p.studentCode || p.student_code || '').trim();
     const k = `${sc}|${p.subject}`;
     if (!payMap.has(k)) payMap.set(k, {});
     if (p.month && p.status) {
@@ -45,7 +52,7 @@ function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, a
   });
 
   return studentsRows.map(st => {
-    const code = st.code;
+    const code = String(st.code || '').trim();
     const enrolled = enrollmentsByCode.get(code) || [];
     const academicSubjects = {};
     const subNames = [];
@@ -56,31 +63,42 @@ function formatStudentsFromRows(studentsRows, enrollmentsRows, attendanceRows, a
       const teacher = e.teacher;
       subNames.push(subName);
 
-      const mOct = attMap.get(`${code}|${subName}|شهر 10 (أكتوبر)`) || Array(8).fill('');
-      const mNov = attMap.get(`${code}|${subName}|شهر 11 (نوفمبر)`) || Array(8).fill('');
-      const mSep = attMap.get(`${code}|${subName}|شهر 9 (سبتمبر)`) || [...mOct];
-      const m1 = attMap.get(`${code}|${subName}|شهر 1`) || [...mOct];
+      const dynamicMonthMap = attByStudentSub.get(`${code}|${subName}`) || new Map();
+      const months = {
+        'شهر 10 (أكتوبر)': Array(8).fill(''),
+        'شهر 11 (نوفمبر)': Array(8).fill('')
+      };
+      for (const [mKey, mArr] of dynamicMonthMap.entries()) {
+        months[mKey] = [...mArr];
+      }
 
-      const activeSess = activeMonth.includes('11') ? [...mNov] : (activeMonth.includes('10') ? [...mOct] : [...mNov]);
+      const activeSess = months[activeMonth]
+        ? [...months[activeMonth]]
+        : (months['شهر 12 (ديسمبر)'] && months['شهر 12 (ديسمبر)'].some(Boolean)
+            ? [...months['شهر 12 (ديسمبر)']]
+            : [...(months['شهر 11 (نوفمبر)'] || Array(8).fill(''))]);
 
       const paidMonths = payMap.get(`${code}|${subName}`) || {};
 
       academicSubjects[subName] = {
         teacher,
         sessions: activeSess,
-        months: {
-          'شهر 9 (سبتمبر)': mSep,
-          'شهر 10 (أكتوبر)': mOct,
-          'شهر 11 (نوفمبر)': mNov,
-          'شهر 1': m1
-        },
+        months,
         paidMonths
       };
 
-      const novTags = mNov.map(x => x || '_').join(', ');
-      const octTags = mOct.map(x => x || '_').join(', ');
       const sessTags = activeSess.map(x => x || '_').join(', ');
-      teacherParts.push(`${subName}/${teacher} [حصص: ${sessTags}] [شهر 10 (أكتوبر): ${octTags}] [شهر 11 (نوفمبر): ${novTags}]`);
+      let summaryPart = `${subName}/${teacher}`;
+      if (activeSess.some(Boolean)) {
+        summaryPart += ` [حصص: ${sessTags}]`;
+      }
+      for (const [mName, mArr] of Object.entries(months)) {
+        if (mName === 'شهر 1' || mName === 'شهر 9 (سبتمبر)') continue;
+        if (Array.isArray(mArr) && mArr.some(Boolean)) {
+          summaryPart += ` [${mName}: ${mArr.map(x => x || '_').join(', ')}]`;
+        }
+      }
+      teacherParts.push(summaryPart);
     });
 
     return {
@@ -139,17 +157,23 @@ class AraijDatabase {
 
   async init() {
     if (this.pool) {
-      try {
-        await this.pool.query('SELECT 1');
-        await this.initPostgresSchema();
-        this.hasPostgres = true;
-        this.engine = 'postgres';
-        console.log('[DB] Connected to PostgreSQL database successfully.');
-        return 'postgres';
-      } catch (err) {
-        console.error('[DB/PG] Connection/schema init failed, falling back to SQLite:', err.message);
-        this.hasPostgres = false;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await this.pool.query('SELECT 1');
+          await this.initPostgresSchema();
+          this.hasPostgres = true;
+          this.engine = 'postgres';
+          console.log(`[DB] Connected to PostgreSQL database successfully (attempt ${attempt}).`);
+          return 'postgres';
+        } catch (err) {
+          console.error(`[DB/PG] Connection/schema init attempt ${attempt}/3 failed:`, err.message);
+          this.hasPostgres = false;
+          if (attempt < 3) {
+            await new Promise(r => setTimeout(r, 1500));
+          }
+        }
       }
+      console.warn('[DB/PG] All PostgreSQL connection attempts failed, falling back to SQLite.');
     }
     if (this.hasSqlite) {
       console.log(`[DB] Using SQLite database at: ${this.dbPath}`);
@@ -670,6 +694,62 @@ class AraijDatabase {
       await this.pgAddAuditLog(log);
     }
     console.log('[DB/PG] Initial PostgreSQL seed complete!');
+  }
+
+  async getRawAttendanceDump() {
+    const out = { engine: this.engine, sqliteAttendance: [], postgresAttendance: [] };
+    if (this.hasSqlite) {
+      try {
+        out.sqliteAttendance = this.sqlite.prepare('SELECT studentCode, subject, month, sessionNum, mark, updatedAt FROM attendance').all();
+      } catch (e) { out.sqliteError = e.message; }
+    }
+    if (this.hasPostgres) {
+      try {
+        const r = await this.pool.query('SELECT student_code, subject, month, session_num, mark, updated_at FROM attendance');
+        out.postgresAttendance = r.rows;
+      } catch (e) { out.postgresError = e.message; }
+    }
+    return out;
+  }
+
+  async replaceAllStudentsClean(studentList) {
+    if (!Array.isArray(studentList) || studentList.length === 0) return;
+    if (this.hasSqlite) {
+      try {
+        this.sqlite.exec('BEGIN');
+        this.sqlite.exec('DELETE FROM attendance');
+        this.sqlite.exec('DELETE FROM enrollments');
+        this.sqlite.exec('DELETE FROM payments');
+        this.sqlite.exec('DELETE FROM students');
+        for (const st of studentList) {
+          this.syncFullStudent(st);
+        }
+        this.sqlite.exec('COMMIT');
+      } catch (err) {
+        try { this.sqlite.exec('ROLLBACK'); } catch (e) {}
+        console.error('[DB/SQLite] replaceAllStudentsClean error:', err.message);
+      }
+    }
+    if (this.hasPostgres) {
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM attendance');
+        await client.query('DELETE FROM enrollments');
+        await client.query('DELETE FROM payments');
+        await client.query('DELETE FROM students');
+        for (const st of studentList) {
+          await this.pgUpsertStudentInClient(client, st);
+        }
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[DB/PG] replaceAllStudentsClean error:', err.message);
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
   }
 
   // ---- Users, Center Settings & Direct Payment Persistence (PG + SQLite) ----
