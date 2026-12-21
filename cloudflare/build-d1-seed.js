@@ -248,37 +248,8 @@ function mergeStudentNonDestructive(baseSt, incomingSt) {
     } catch (e) {}
   }
 
-  // Pull live Google Sheets cloud backup
+  // Google Sheets merge intentionally disabled: Railway PostgreSQL is the sole authoritative attendance source.
   let gsCount = 0;
-  try {
-    const res = await fetch(`${GOOGLE_APPS_SCRIPT_URL}?action=get_all&_t=${Date.now()}`);
-    const gs = await res.json();
-    if (gs && Array.isArray(gs.students)) {
-      gsCount = gs.students.length;
-      gs.students.forEach(row => {
-        if (!row || !row.code || !row.name) return;
-        const c = String(row.code).trim();
-        const nm = String(row.name).trim();
-        if (!c || c.startsWith('TEST-') || nm.length < 2 || nm.includes('طالب تجريبي') || nm.includes('غير مسمى')) return;
-        const parsedSubs = parseSubjectsFromTeachersSummary(row.teachersSummary || '');
-        const candidate = {
-          code: c,
-          name: nm,
-          area: String(row.area || '').trim(),
-          phone: cleanPhone(row.phone),
-          parentPhone: cleanPhone(row.parentPhone),
-          grade: normalizeGrade(row.grade),
-          specialization: String(row.specialization || 'عام').trim(),
-          subjectsSummary: String(row.subjectsSummary || '').trim(),
-          regDate: String(row.regDate || '').trim(),
-          academicSubjects: parsedSubs
-        };
-        byCode.set(c, mergeStudentNonDestructive(byCode.get(c), candidate));
-      });
-    }
-  } catch (e) {
-    console.warn('[SeedBuilder] Google Sheets fetch warning:', e.message);
-  }
 
   // Rebuild summaries cleanly while preserving ALL registered students (even if academicSubjects is awaiting teacher assignment!)
   const finalStudents = Array.from(byCode.values()).filter(s => s && s.name && String(s.name).trim().length >= 2 && !String(s.name).includes('غير مسمى'));

@@ -1583,7 +1583,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '8.3.1',
+    version: '8.3.2',
     repairEpoch: serverRepairEpoch,
     dataVersion: serverDataVersion,
     centerName: centerSettingsCache.centerName,

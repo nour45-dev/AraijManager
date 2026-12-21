@@ -157,13 +157,14 @@ class AraijDatabase {
     }
   }
 
-  makePool(useSsl) {
+  makePool(useSsl, extraOpts = {}) {
     const p = new Pool({
       connectionString: this.dbUrl,
       ssl: useSsl ? { rejectUnauthorized: false } : false,
       max: 10,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 15000
+      connectionTimeoutMillis: 15000,
+      ...extraOpts
     });
     p._araijSsl = useSsl;
     p.on('error', (err) => {
@@ -172,30 +173,81 @@ class AraijDatabase {
     return p;
   }
 
-  async init() {
-    if (this.pool) {
-      for (let attempt = 1; attempt <= 4; attempt++) {
+  async tryConnectPostgres(maxAttempts = 6, delayMs = 2500) {
+    if (!this.dbUrl || !Pool) return false;
+    const dns = require('dns').promises;
+    let host = '';
+    try { host = new URL(this.dbUrl).hostname; } catch (e) {}
+    this.pgDiagnostics.host = host;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let resolvedIp = null;
+      if (host && host.includes('.railway.internal')) {
         try {
-          if (attempt > 1) {
-            // Alternate SSL mode on every retry (Railway PG may require or reject SSL)
-            try { await this.pool.end(); } catch (e) {}
-            this.pool = this.makePool(!this.pool._araijSsl);
-          }
-          await this.pool.query('SELECT 1');
-          await this.initPostgresSchema();
-          this.hasPostgres = true;
-          this.engine = 'postgres';
-          console.log(`[DB] Connected to PostgreSQL database successfully (attempt ${attempt}).`);
-          return 'postgres';
-        } catch (err) {
-          console.error(`[DB/PG] Connection/schema init attempt ${attempt}/4 failed:`, err.message);
-          this.pgDiagnostics.attempts.push({ attempt, ssl: Boolean(this.pool && this.pool._araijSsl), error: String(err.message || err).slice(0, 300) });
-          this.hasPostgres = false;
-          if (attempt < 4) {
-            await new Promise(r => setTimeout(r, 1500));
-          }
+          const v6 = await dns.resolve6(host);
+          if (v6 && v6.length) resolvedIp = v6[0];
+          this.pgDiagnostics.dns6 = v6;
+        } catch (de) {
+          this.pgDiagnostics.dns6Error = de.message;
+        }
+        try {
+          const all = await dns.lookup(host, { all: true });
+          this.pgDiagnostics.dnsLookup = all;
+          if (!resolvedIp && all && all.length) resolvedIp = all[0].address;
+        } catch (le) {
+          this.pgDiagnostics.dnsLookupError = le.message;
         }
       }
+
+      const useSsl = attempt % 2 === 0;
+      const extraOpts = {};
+      if (resolvedIp) {
+        try {
+          const u = new URL(this.dbUrl);
+          extraOpts.host = resolvedIp;
+          extraOpts.port = Number(u.port || 5432);
+          extraOpts.user = decodeURIComponent(u.username || 'postgres');
+          extraOpts.password = decodeURIComponent(u.password || '');
+          extraOpts.database = (u.pathname || '/railway').replace(/^\//, '') || 'railway';
+          delete extraOpts.connectionString;
+        } catch (e) {}
+      }
+
+      try {
+        if (this.pool) { try { await this.pool.end(); } catch (e) {} }
+        if (extraOpts.host) {
+          this.pool = new Pool({ ...extraOpts, ssl: useSsl ? { rejectUnauthorized: false } : false, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 15000 });
+          this.pool._araijSsl = useSsl;
+          this.pool.on('error', (err) => console.error('[DB/PG] Unexpected pool error:', err.message));
+        } else {
+          this.pool = this.makePool(useSsl);
+        }
+        await this.pool.query('SELECT 1');
+        await this.initPostgresSchema();
+        this.hasPostgres = true;
+        this.engine = 'postgres';
+        console.log(`[DB] Connected to PostgreSQL database successfully (attempt ${attempt}, ssl=${useSsl}, ip=${resolvedIp || 'default'}).`);
+        return true;
+      } catch (err) {
+        console.error(`[DB/PG] Connection/schema init attempt ${attempt}/${maxAttempts} failed:`, err.message);
+        this.pgDiagnostics.attempts.push({ attempt, ssl: useSsl, resolvedIp, error: String(err.message || err).slice(0, 300) });
+        this.hasPostgres = false;
+        if (attempt < maxAttempts) {
+          await new Promise(r => setTimeout(r, delayMs));
+        }
+      }
+    }
+    return false;
+  }
+
+  async init() {
+    if (this.dbUrl && Pool) {
+      // Railway private network (*.railway.internal) can take ~3s after container boot
+      if (this.dbUrl.includes('.railway.internal')) {
+        await new Promise(r => setTimeout(r, 3500));
+      }
+      const ok = await this.tryConnectPostgres(6, 2500);
+      if (ok) return 'postgres';
       console.warn('[DB/PG] All PostgreSQL connection attempts failed, falling back to SQLite.');
     }
     if (this.hasSqlite) {
@@ -720,6 +772,9 @@ class AraijDatabase {
   }
 
   async getRawAttendanceDump() {
+    if (!this.hasPostgres && this.dbUrl && Pool) {
+      await this.tryConnectPostgres(2, 1000).catch(() => {});
+    }
     const out = { engine: this.engine, pgDiagnostics: this.pgDiagnostics, sqliteAttendance: [], postgresAttendance: [] };
     if (this.hasPostgres) {
       for (const [key, sql] of [
