@@ -2015,9 +2015,18 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <select id="accountingMonthSelect" onchange="loadAndRenderAccountingDashboard()" class="bg-white border border-emerald-300 rounded-xl px-3.5 py-2 text-xs font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="شهر 12 (ديسمبر)" selected>شهر 12 (ديسمبر)</option>
               <option value="شهر 11 (نوفمبر)">شهر 11 (نوفمبر)</option>
+              <option value="شهر 10 (أكتوبر)">شهر 10 (أكتوبر)</option>
+              <option value="شهر 9 (سبتمبر)">شهر 9 (سبتمبر)</option>
               <option value="ALL">📊 كل الشهور المجمعة</option>
             </select>
+            <button type="button" onclick="openUnpaidLeakageModal()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
+              <span>🚨 كاشف التسرب المالي</span>
+            </button>
+            <button type="button" onclick="exportDailyShiftWhatsApp()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
+              <span>🧾 تقفيل الوردية (واتساب)</span>
+            </button>
             <button type="button" onclick="loadAndRenderAccountingDashboard(true)" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
               <span>تحديث الحسابات</span>
@@ -3972,5 +3981,30 @@
       }
     });
   </script>
+  <!-- Modal: Smart Unpaid Attendance Leakage Detector (v8.4 Competitive ERP) -->
+  <div id="unpaidLeakageModal" class="fixed inset-0 z-[120] hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-rose-200 overflow-hidden">
+      <div class="p-4 sm:p-5 bg-gradient-to-l from-rose-600 to-amber-600 text-white flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base sm:text-lg font-black">🚨 كاشف التسرب المالي الذكي (طلاب حضروا بدون سداد)</h3>
+          <p class="text-[11px] sm:text-xs font-bold opacity-90">يكشف تلقائياً أي طالب حضر حصة أو أكثر في الشهر المختار ولم يُسجل له سداد — ميزة حصرية تمنع ضياع إيرادات السنتر</p>
+        </div>
+        <button type="button" onclick="closeUnpaidLeakageModal()" class="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 text-white font-black text-lg flex items-center justify-center shrink-0">✕</button>
+      </div>
+      <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="leakageGradeFilter" onchange="renderUnpaidLeakageList()" class="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-800">
+            <option value="ALL">كل المراحل</option>
+            <option value="ث1">ث1 (أولى ثانوي)</option>
+            <option value="ث2">ث2 (ثانية ثانوي)</option>
+            <option value="ث3">ث3 (ثالثة ثانوي)</option>
+          </select>
+          <input type="text" id="leakageSearchInput" oninput="renderUnpaidLeakageList()" placeholder="🔍 بحث بالاسم أو الكود أو المادة..." class="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 w-52 sm:w-64" />
+        </div>
+        <div id="leakageSummaryBadges" class="flex flex-wrap items-center gap-2 text-xs font-black"></div>
+      </div>
+      <div id="unpaidLeakageBody" class="p-4 overflow-y-auto flex-1 space-y-2.5 bg-white"></div>
+    </div>
+  </div>
 </body>
 </html>

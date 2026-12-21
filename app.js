@@ -12719,6 +12719,217 @@ function printStudentExcellenceCertificate(code, rankNum = 1) {
 }
 window.printStudentExcellenceCertificate = printStudentExcellenceCertificate;
 
+// ============================================================================
+// v8.4 COMPETITIVE ERP MODULES:
+// 1. Smart Unpaid Attendance Leakage Detector (كاشف التسرب المالي)
+// 2. 1-Click Daily Shift Closing & WhatsApp Teacher Settlement (تقفيل الوردية)
+// ============================================================================
+function _v84IsPresentMark(val) {
+  const s = String(val || '').trim();
+  if (!s || s === '_' || s === '-' || s === 'غ' || s === 'غائب' || s === 'غايب' || s === 'غياب' || s === '0') return false;
+  return true;
+}
+
+function _v84NormalizeWaPhone(raw) {
+  const digits = String(raw || '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('20')) return digits;
+  if (digits.startsWith('0')) return '2' + digits;
+  if (digits.length === 10 && digits.startsWith('1')) return '20' + digits;
+  return digits;
+}
+
+function openUnpaidLeakageModal() {
+  const modal = document.getElementById('unpaidLeakageModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  renderUnpaidLeakageList();
+}
+window.openUnpaidLeakageModal = openUnpaidLeakageModal;
+
+function closeUnpaidLeakageModal() {
+  const modal = document.getElementById('unpaidLeakageModal');
+  if (modal) modal.classList.add('hidden');
+}
+window.closeUnpaidLeakageModal = closeUnpaidLeakageModal;
+
+function renderUnpaidLeakageList() {
+  const body = document.getElementById('unpaidLeakageBody');
+  const badges = document.getElementById('leakageSummaryBadges');
+  if (!body) return;
+  const monthSel = document.getElementById('accountingMonthSelect')?.value || 'شهر 12 (ديسمبر)';
+  const targetMonth = monthSel === 'ALL' ? 'شهر 12 (ديسمبر)' : monthSel;
+  const gradeFilter = document.getElementById('leakageGradeFilter')?.value || 'ALL';
+  const q = String(document.getElementById('leakageSearchInput')?.value || '').trim().toLowerCase();
+
+  const rules = (typeof pricingRulesCache !== 'undefined' && pricingRulesCache) ? pricingRulesCache : {};
+  const defaultSessionPrice = Number(rules.defaultSessionPrice || 50);
+
+  const items = [];
+  (allStudents || []).forEach(st => {
+    if (!st || !st.academicSubjects) return;
+    if (gradeFilter !== 'ALL' && st.grade !== gradeFilter) return;
+    Object.entries(st.academicSubjects).forEach(([subName, subObj]) => {
+      if (!subObj || !subObj.months) return;
+      const arr = subObj.months[targetMonth];
+      if (!Array.isArray(arr)) return;
+      const attendedIndices = [];
+      for (let i = 0; i < Math.min(8, arr.length); i++) {
+        if (_v84IsPresentMark(arr[i])) attendedIndices.push(i + 1);
+      }
+      if (attendedIndices.length === 0) return;
+
+      const payVal = String((subObj.paidMonths && subObj.paidMonths[targetMonth]) || '').trim();
+      if (payVal === 'paid' || payVal === 'exempt' || payVal === 'free') return;
+
+      let paidSessions = [];
+      if (payVal.startsWith('sessions:')) {
+        paidSessions = payVal.replace('sessions:', '').split(',').map(x => Number(x.trim())).filter(n => n >= 1 && n <= 8);
+      }
+      const unpaidSessions = attendedIndices.filter(n => !paidSessions.includes(n));
+      if (unpaidSessions.length === 0) return;
+
+      const gPrice = (rules.gradePrices && rules.gradePrices[st.grade] && Number(rules.gradePrices[st.grade].sessionPrice)) || defaultSessionPrice;
+      const estDue = unpaidSessions.length * gPrice;
+      const hay = `${st.code} ${st.name} ${subName} ${subObj.teacher || ''}`.toLowerCase();
+      if (q && !hay.includes(q)) return;
+
+      items.push({
+        code: st.code,
+        name: st.name,
+        grade: st.grade || 'ث1',
+        phone: st.parentPhone || st.phone || '',
+        hasParentPhone: Boolean(st.parentPhone),
+        subName,
+        teacher: subObj.teacher || '',
+        unpaidSessions,
+        estDue,
+        targetMonth
+      });
+    });
+  });
+
+  items.sort((a, b) => b.unpaidSessions.length - a.unpaidSessions.length);
+  const totalEst = items.reduce((acc, x) => acc + x.estDue, 0);
+
+  if (badges) {
+    badges.innerHTML = `
+      <span class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-200">📌 ${items.length} حالة حضور بدون سداد (${targetMonth})</span>
+      <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 border border-amber-200">💰 متأخرات تقديرية: ${totalEst.toLocaleString('ar-EG')} ج.م</span>
+    `;
+  }
+
+  if (items.length === 0) {
+    body.innerHTML = `<div class="p-10 text-center text-emerald-700 font-black">✅ ممتاز! لا توجد أي حالات حضور بدون سداد في ${targetMonth}.</div>`;
+    return;
+  }
+
+  const maxShow = 120;
+  const sliced = items.slice(0, maxShow);
+  body.innerHTML = sliced.map(it => {
+    const safeName = String(it.name || '').replace(/'/g, "\\'");
+    const safeSub = String(it.subName || '').replace(/'/g, "\\'");
+    const safeMonth = String(it.targetMonth || '').replace(/'/g, "\\'");
+    const sessStr = it.unpaidSessions.map(n => `ح${n}`).join('، ');
+    return `
+      <div class="p-3.5 rounded-2xl border border-slate-200 hover:border-rose-300 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-lg bg-slate-200 text-slate-800 font-mono text-[11px] font-black">#${it.code}</span>
+            <span class="font-black text-slate-900 text-sm">${it.name}</span>
+            <span class="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 text-[11px] font-extrabold">${it.grade}</span>
+            <span class="px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 text-[11px] font-extrabold">${it.subName} (${it.teacher})</span>
+          </div>
+          <div class="text-xs font-bold text-rose-700 mt-1">
+            حضر بدون سداد: <span class="font-black">${it.unpaidSessions.length} حصة (${sessStr})</span> • تقديري: <span class="font-black">${it.estDue} ج.م</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="openStudentProfile('${it.code}'); closeUnpaidLeakageModal();" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-extrabold text-xs">👤 ملف الطالب</button>
+          <button type="button" onclick="sendLeakageWhatsAppReminder('${it.phone}','${safeName}','${safeSub}','${safeMonth}',${it.unpaidSessions.length},${it.estDue})" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm">💬 تذكير واتساب</button>
+        </div>
+      </div>
+    `;
+  }).join('') + (items.length > maxShow ? `<div class="text-center text-xs font-bold text-slate-500 py-2">يتم عرض أول ${maxShow} حالة من أصل ${items.length} — استخدم البحث أو فلتر المرحلة للتخصيص.</div>` : '');
+}
+window.renderUnpaidLeakageList = renderUnpaidLeakageList;
+
+function sendLeakageWhatsAppReminder(phone, studentName, subject, month, unpaidCount, estDue) {
+  const wa = _v84NormalizeWaPhone(phone);
+  if (!wa) {
+    alert('لا يوجد رقم هاتف مسجل لهذا الطالب أو ولي أمره.');
+    return;
+  }
+  const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+  const msg = `السلام عليكم ورحمة الله وبركاته 🌷\nولي أمر الطالب/ة: *${studentName}*\nتحية طيبة من إدارة *${cName}*.\n\nنحيط سيادتكم علماً بوجود (${unpaidCount}) حصة حضور في مادة *${subject}* خلال *${month}* لم يتم تسوية رسومها بعد (التقديري: ${estDue} ج.م).\nبرجاء التكرم بالسداد في الحصة القادمة مع خالص التقدير والاحترام.`;
+  window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank');
+}
+window.sendLeakageWhatsAppReminder = sendLeakageWhatsAppReminder;
+
+async function exportDailyShiftWhatsApp() {
+  try {
+    const res = await fetch('/api/ledger?limit=500&_t=' + Date.now());
+    const data = await res.json();
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayAr = new Date().toLocaleDateString('ar-EG');
+    const todayEntries = entries.filter(e => String(e.createdAt || '').startsWith(todayIso) || String(e.dateStr || '').includes(todayAr));
+
+    const cName = (window.CENTER_SETTINGS && window.CENTER_SETTINGS.centerName) || 'سنتر الأرائج التعليمي';
+    let totalGross = 0, totalExpenses = 0, totalCenter = 0, totalTeachers = 0;
+    const bySupervisor = {};
+    const byTeacher = {};
+
+    todayEntries.forEach(e => {
+      const amt = Number(e.grossAmount || 0);
+      if (e.txType === 'expense') {
+        totalExpenses += amt;
+        return;
+      }
+      totalGross += amt;
+      totalCenter += Number(e.centerShare || 0);
+      totalTeachers += Number(e.teacherShare || 0);
+      const sup = e.collectedBy || 'مشرف';
+      bySupervisor[sup] = (bySupervisor[sup] || 0) + amt;
+      if (e.teacher) {
+        if (!byTeacher[e.teacher]) byTeacher[e.teacher] = { gross: 0, teacherShare: 0, centerShare: 0, count: 0 };
+        byTeacher[e.teacher].gross += amt;
+        byTeacher[e.teacher].teacherShare += Number(e.teacherShare || 0);
+        byTeacher[e.teacher].centerShare += Number(e.centerShare || 0);
+        byTeacher[e.teacher].count++;
+      }
+    });
+
+    const netDrawer = totalGross - totalExpenses;
+    let txt = `🧾 *تقرير تقفيل الوردية اليومية — ${cName}*\n📅 التاريخ: ${todayAr}\n━━━━━━━━━━━━━━━━━━\n`;
+    txt += `💰 إجمالي التحصيل: *${totalGross} ج.م* (${todayEntries.filter(e => e.txType !== 'expense').length} إيصال)\n`;
+    txt += `📉 المصروفات النثرية: *${totalExpenses} ج.م*\n`;
+    txt += `🏦 صافي الدرج النقدي: *${netDrawer} ج.م*\n`;
+    txt += `🏢 حصة السنتر: *${totalCenter} ج.م* | 👨‍🏫 مستحقات المدرسين: *${totalTeachers} ج.م*\n`;
+
+    const supLines = Object.entries(bySupervisor).map(([k, v]) => `• ${k}: ${v} ج.م`);
+    if (supLines.length) txt += `\n👤 *تقفيل درج المشرفين:*\n${supLines.join('\n')}\n`;
+
+    const tLines = Object.entries(byTeacher).map(([k, v]) => `• ${k}: صافي ${v.teacherShare} ج.م (من ${v.gross} ج.م / ${v.count} حصة)`);
+    if (tLines.length) txt += `\n👨‍🏫 *تسوية المدرسين اليوم:*\n${tLines.join('\n')}\n`;
+
+    if (todayEntries.length === 0) {
+      txt += `\nℹ️ لا توجد معاملات مالية مسجلة حتى الآن بتاريخ اليوم.`;
+    }
+    txt += `\n✅ تم التوليد تلقائياً عبر منظومة أرائج مانجر PRO`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(txt); } catch (e) {}
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
+    if (typeof showToast === 'function') showToast('🧾 تم تجهيز تقرير تقفيل الوردية ونسخه للحافظة!');
+  } catch (err) {
+    alert('تعذر تحميل بيانات الوردية اليومية: ' + err.message);
+  }
+}
+window.exportDailyShiftWhatsApp = exportDailyShiftWhatsApp;
+
+
 
 
 
