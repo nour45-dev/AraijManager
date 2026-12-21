@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.3.0';
+const CACHE_NAME = 'araij-manager-v8.3.2';
 const CORE_ASSETS = [
   '/app',
   '/parent',
@@ -16,12 +16,27 @@ const CORE_ASSETS = [
   './chart.min.js',
   './html2pdf.bundle.min.js',
   './qrcode.min.js',
+  './cairo-regular.ttf',
+  './cairo-semibold.ttf',
+  './cairo-bold.ttf',
   './manifest.json',
   './logo.png',
   './icon-192.png',
   './icon-512.png',
   './icon.svg'
 ];
+
+const IMMUTABLE_EXT = /\.(?:min\.js|ttf|woff2?|png|jpe?g|svg|ico|webp)(?:\?.*)?$/i;
+
+function fetchWithTimeout(req, ms = 2500) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('sw-network-timeout')), ms);
+    fetch(req).then(
+      (res) => { clearTimeout(timer); resolve(res); },
+      (err) => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
 
 // External fonts to pre-cache
 const CDN_ASSETS = [
@@ -120,9 +135,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // ✅ Static Assets: Network-First مع Cache Fallback
+  // ✅ Immutable vendor libraries, fonts & images: Cache-First (instant <10ms load online & offline)
+  if (IMMUTABLE_EXT.test(url)) {
+    event.respondWith(
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // ✅ App shell & JS: Fast Network-First (2.5s timeout so weak/dead center signal never hangs) -> Cache Fallback
   event.respondWith(
-    fetch(req)
+    fetchWithTimeout(req, 2500)
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const clone = networkResponse.clone();
@@ -130,15 +162,17 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => {
-        // Offline Fallback — نرجع من الكاش
-        return caches.match(req).then((cached) => {
-          if (cached) return cached;
-          // للصفحات، نرجع index.html
-          if (req.mode === 'navigate') {
-            return caches.match('/app') || caches.match('./index.html');
+      .catch(async () => {
+        const cached = await caches.match(req, { ignoreSearch: true });
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          const isParent = url.includes('/parent');
+          if (isParent) {
+            return (await caches.match('/parent')) || (await caches.match('./parent-portal.html'));
           }
-        });
+          return (await caches.match('/app')) || (await caches.match('./index.html'));
+        }
+        return new Response('', { status: 503, statusText: 'Offline' });
       })
   );
 });
