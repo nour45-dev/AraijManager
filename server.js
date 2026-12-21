@@ -1583,11 +1583,12 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Araij Manager Pro',
-    version: '8.3.0',
+    version: '8.3.1',
     repairEpoch: serverRepairEpoch,
     dataVersion: serverDataVersion,
     centerName: centerSettingsCache.centerName,
     dbEngine: dbInstance.engine,
+    pgDiagnostics: dbInstance.pgDiagnostics || null,
     clientsCount: wss.clients.size,
     studentsCount: students.length,
     time: new Date().toISOString()
@@ -2753,7 +2754,14 @@ async function startServer() {
         saveDatabase();
         console.log(`[DB/PG] Loaded ${students.length} students from PostgreSQL!`);
       } else if (students && students.length > 0) {
-        await dbInstance.pgSeedInitial(students, auditLogs, deletedCodes);
+        let pgHasAtt = false;
+        try {
+          const cRes = await dbInstance.pool.query('SELECT COUNT(*)::int AS cnt FROM attendance');
+          pgHasAtt = Number(cRes.rows?.[0]?.cnt || 0) > 0;
+        } catch (e) {}
+        if (!pgHasAtt) {
+          await dbInstance.pgSeedInitial(students, auditLogs, deletedCodes);
+        }
       }
     } catch (err) {
       console.error('[DB/PG] Startup load/seed error:', err.message);

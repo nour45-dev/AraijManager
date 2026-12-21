@@ -127,18 +127,20 @@ class AraijDatabase {
     this.hasSqlite = false;
     this.hasPostgres = false;
 
-    const dbUrl = (process.env.DATABASE_URL || '').trim();
+    let dbUrl = (process.env.DATABASE_URL || process.env.DATABASE_PRIVATE_URL || process.env.POSTGRES_URL || process.env.DATABASE_PUBLIC_URL || '').trim();
+    if (!dbUrl && process.env.PGHOST && process.env.PGUSER) {
+      dbUrl = `postgresql://${encodeURIComponent(process.env.PGUSER)}:${encodeURIComponent(process.env.PGPASSWORD || '')}@${process.env.PGHOST}:${process.env.PGPORT || 5432}/${process.env.PGDATABASE || 'railway'}`;
+    }
+    this.dbUrl = dbUrl;
+    this.pgDiagnostics = {
+      hasPgModule: Boolean(Pool),
+      hasDbUrl: Boolean(dbUrl),
+      envKeys: Object.keys(process.env).filter(k => /^(PG|POSTGRES|DATABASE)/i.test(k)),
+      attempts: []
+    };
     if (dbUrl && Pool) {
       const useSsl = !(dbUrl.includes('.railway.internal') || dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1') || process.env.PGSSL === 'false');
-      this.pool = new Pool({
-        connectionString: dbUrl,
-        ssl: useSsl ? { rejectUnauthorized: false } : false,
-        max: 10,
-        idleTimeoutMillis: 30000
-      });
-      this.pool.on('error', (err) => {
-        console.error('[DB/PG] Unexpected pool error:', err.message);
-      });
+      this.pool = this.makePool(useSsl);
     }
 
     if (DatabaseSync) {
@@ -155,10 +157,30 @@ class AraijDatabase {
     }
   }
 
+  makePool(useSsl) {
+    const p = new Pool({
+      connectionString: this.dbUrl,
+      ssl: useSsl ? { rejectUnauthorized: false } : false,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 15000
+    });
+    p._araijSsl = useSsl;
+    p.on('error', (err) => {
+      console.error('[DB/PG] Unexpected pool error:', err.message);
+    });
+    return p;
+  }
+
   async init() {
     if (this.pool) {
-      for (let attempt = 1; attempt <= 3; attempt++) {
+      for (let attempt = 1; attempt <= 4; attempt++) {
         try {
+          if (attempt > 1) {
+            // Alternate SSL mode on every retry (Railway PG may require or reject SSL)
+            try { await this.pool.end(); } catch (e) {}
+            this.pool = this.makePool(!this.pool._araijSsl);
+          }
           await this.pool.query('SELECT 1');
           await this.initPostgresSchema();
           this.hasPostgres = true;
@@ -166,9 +188,10 @@ class AraijDatabase {
           console.log(`[DB] Connected to PostgreSQL database successfully (attempt ${attempt}).`);
           return 'postgres';
         } catch (err) {
-          console.error(`[DB/PG] Connection/schema init attempt ${attempt}/3 failed:`, err.message);
+          console.error(`[DB/PG] Connection/schema init attempt ${attempt}/4 failed:`, err.message);
+          this.pgDiagnostics.attempts.push({ attempt, ssl: Boolean(this.pool && this.pool._araijSsl), error: String(err.message || err).slice(0, 300) });
           this.hasPostgres = false;
-          if (attempt < 3) {
+          if (attempt < 4) {
             await new Promise(r => setTimeout(r, 1500));
           }
         }
@@ -697,7 +720,19 @@ class AraijDatabase {
   }
 
   async getRawAttendanceDump() {
-    const out = { engine: this.engine, sqliteAttendance: [], postgresAttendance: [] };
+    const out = { engine: this.engine, pgDiagnostics: this.pgDiagnostics, sqliteAttendance: [], postgresAttendance: [] };
+    if (this.hasPostgres) {
+      for (const [key, sql] of [
+        ['postgresStudents', 'SELECT * FROM students ORDER BY code ASC'],
+        ['postgresEnrollments', 'SELECT * FROM enrollments'],
+        ['postgresPayments', 'SELECT * FROM payments'],
+        ['postgresDeletedCodes', 'SELECT * FROM deleted_codes'],
+        ['postgresAuditLogs', 'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 5000'],
+        ['postgresLedger', 'SELECT * FROM financial_ledger ORDER BY created_at DESC']
+      ]) {
+        try { out[key] = (await this.pool.query(sql)).rows; } catch (e) { out[key + 'Error'] = e.message; }
+      }
+    }
     if (this.hasSqlite) {
       try {
         out.sqliteAttendance = this.sqlite.prepare('SELECT studentCode, subject, month, sessionNum, mark, updatedAt FROM attendance').all();
