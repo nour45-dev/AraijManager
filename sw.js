@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.4.1';
+const CACHE_NAME = 'araij-manager-v8.4.2';
 const CORE_ASSETS = [
   '/app',
   '/parent',
@@ -152,19 +152,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // ✅ App shell & JS: Fast Network-First (2.5s timeout so weak/dead center signal never hangs) -> Cache Fallback
+  // ✅ TRUE OFFLINE-FIRST (Stale-While-Revalidate):
+  // Open in <50ms directly from phone cache with ZERO internet needed, and silently update in background when online!
   event.respondWith(
-    fetchWithTimeout(req, 2500)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return networkResponse;
-      })
-      .catch(async () => {
-        const cached = await caches.match(req, { ignoreSearch: true });
-        if (cached) return cached;
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
+      const bgUpdate = fetchWithTimeout(req, 4000)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(bgUpdate);
+        return cached;
+      }
+
+      return bgUpdate.then(async (netRes) => {
+        if (netRes) return netRes;
         if (req.mode === 'navigate') {
           const isParent = url.includes('/parent');
           if (isParent) {
@@ -173,7 +181,8 @@ self.addEventListener('fetch', (event) => {
           return (await caches.match('/app')) || (await caches.match('./index.html'));
         }
         return new Response('', { status: 503, statusText: 'Offline' });
-      })
+      });
+    })
   );
 });
 

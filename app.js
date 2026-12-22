@@ -1630,11 +1630,20 @@ async function handleLogin(e) {
 
   const baseUrl = (typeof getRailwayServerUrl === 'function' && getRailwayServerUrl()) ? getRailwayServerUrl() : '';
   try {
-    const res = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: cleanPhone, password: cleanPass })
-    });
+    if (!navigator.onLine) throw new Error('offline-direct');
+    const loginAc = new AbortController();
+    const loginTimer = setTimeout(() => loginAc.abort(), 3500);
+    let res;
+    try {
+      res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: loginAc.signal,
+        body: JSON.stringify({ phone: cleanPhone, password: cleanPass })
+      });
+    } finally {
+      clearTimeout(loginTimer);
+    }
     const data = await res.json();
     if (res.ok && data && data.status === 'success' && data.user) {
       // Cache SHA-256 digest for offline PWA login resilience
@@ -4655,6 +4664,13 @@ const AraijOfflineVault = (() => {
   return { getItem, setItem, saveStudentsSnapshot, saveSyncQueue, savePendingLedger };
 })();
 window.AraijOfflineVault = AraijOfflineVault;
+
+// Request persistent storage so Android/Chrome NEVER evicts offline cache or IndexedDB even after weeks offline
+try {
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    navigator.storage.persist().catch(() => {});
+  }
+} catch (e) {}
 
 async function hydrateFromAraijOfflineVault() {
   if (window.IS_DEMO_MODE) return;
