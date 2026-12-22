@@ -3,7 +3,7 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.3.2';
+const CACHE_NAME = 'araij-manager-v8.4.1';
 const CORE_ASSETS = [
   '/app',
   '/parent',
@@ -177,17 +177,129 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// 4. ✅ BACKGROUND SYNC EVENT — يُرسل العمليات المتراكمة أوفلاين لما يرجع النت
+// Helper: Direct Headless IndexedDB Queue Flush inside Service Worker (works even when app/tab is CLOSED on Android Chrome/PWA!)
+function swOpenVaultDB() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('AraijOfflineVaultDB', 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onsuccess = (ev) => resolve(ev.target.result);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function swIdbGet(db, key) {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('kv', 'readonly');
+      const req = tx.objectStore('kv').get(key);
+      req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function swIdbSet(db, key, val) {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) { resolve(false); }
+  });
+}
+
+async function flushVaultHeadlessInSW() {
+  const db = await swOpenVaultDB();
+  if (!db) return;
+  const queue = await swIdbGet(db, 'sync_queue');
+  if (!Array.isArray(queue) || queue.length === 0) return;
+
+  const remaining = [];
+  let pendingLedger = await swIdbGet(db, 'pending_ledger');
+  if (!Array.isArray(pendingLedger)) pendingLedger = [];
+  let syncedCount = 0;
+
+  for (const item of queue) {
+    if (!item || !item.action) continue;
+    const actorName = item.byUser || 'مشرف';
+    let ok = false;
+    try {
+      if (item.action === 'offline_payment') {
+        const resp = await fetch('/api/payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...(item.payload || {}), byUser: item.payload?.byUser || actorName })
+        });
+        if (resp.ok || resp.status === 404) {
+          ok = true;
+          if (item.payload?.txId) {
+            pendingLedger = pendingLedger.filter(e => e.id !== item.payload.txId && e.txId !== item.payload.txId);
+          }
+        }
+      } else if (item.action === 'offline_expense') {
+        const resp = await fetch('/api/accounting/expense', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...(item.payload || {}), byUser: item.payload?.byUser || actorName })
+        });
+        if (resp.ok) {
+          ok = true;
+          if (item.payload?.txId) {
+            pendingLedger = pendingLedger.filter(e => e.id !== item.payload.txId && e.txId !== item.payload.txId);
+          }
+        }
+      } else {
+        const resp = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: item.action,
+            payload: item.payload,
+            data: item.payload,
+            byUser: actorName,
+            sender: actorName,
+            ...(item.payload || {})
+          })
+        });
+        if (resp.ok) ok = true;
+      }
+    } catch (e) {
+      ok = false;
+    }
+
+    if (ok) syncedCount++;
+    else remaining.push(item);
+  }
+
+  await swIdbSet(db, 'sync_queue', remaining);
+  await swIdbSet(db, 'pending_ledger', pendingLedger);
+  console.log(`[ServiceWorker] Headless background sync finished: synced=${syncedCount}, remaining=${remaining.length}`);
+  if (remaining.length > 0) {
+    throw new Error('Retry remaining offline items later');
+  }
+}
+
+// 4. ✅ BACKGROUND SYNC EVENT — يُرسل العمليات المتراكمة أوفلاين لما يرجع النت (حتى لو التطبيق مغلق!)
 self.addEventListener('sync', (event) => {
   console.log('[ServiceWorker] Background sync triggered:', event.tag);
 
   if (event.tag === 'araij-offline-sync') {
     event.waitUntil(
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
-        // إرسال رسالة لكل نافذة مفتوحة لتُطلق الـ flush
-        clients.forEach(client => {
-          client.postMessage({ type: 'BACKGROUND_SYNC_TRIGGER', tag: 'araij-offline-sync' });
-        });
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        if (clients && clients.length > 0) {
+          clients.forEach((client) => {
+            client.postMessage({ type: 'BACKGROUND_SYNC_TRIGGER', tag: 'araij-offline-sync' });
+          });
+          return;
+        }
+        // No open tab — flush directly from IndexedDB in the background!
+        return flushVaultHeadlessInSW();
       })
     );
   }
