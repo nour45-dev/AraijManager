@@ -3,27 +3,29 @@
  * v4.4 — Fixed: API exclusion, Background Sync, proper cache strategy
  */
 
-const CACHE_NAME = 'araij-manager-v8.4.2';
+const CACHE_NAME = 'araij-manager-v8.4.3';
 const CORE_ASSETS = [
+  '/',
   '/app',
+  '/login',
   '/parent',
-  './index.html',
-  './parent-portal.html',
-  './app.js',
-  './data.js',
-  './tailwind.min.js',
-  './lucide.min.js',
-  './chart.min.js',
-  './html2pdf.bundle.min.js',
-  './qrcode.min.js',
-  './cairo-regular.ttf',
-  './cairo-semibold.ttf',
-  './cairo-bold.ttf',
-  './manifest.json',
-  './logo.png',
-  './icon-192.png',
-  './icon-512.png',
-  './icon.svg'
+  '/index.html',
+  '/parent-portal.html',
+  '/app.js',
+  '/data.js',
+  '/tailwind.min.js',
+  '/lucide.min.js',
+  '/chart.min.js',
+  '/html2pdf.bundle.min.js',
+  '/qrcode.min.js',
+  '/cairo-regular.ttf',
+  '/cairo-semibold.ttf',
+  '/cairo-bold.ttf',
+  '/manifest.json',
+  '/logo.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon.svg'
 ];
 
 const IMMUTABLE_EXT = /\.(?:min\.js|ttf|woff2?|png|jpe?g|svg|ico|webp)(?:\?.*)?$/i;
@@ -56,34 +58,29 @@ function shouldBypassCache(url) {
   return BYPASS_CACHE_PATTERNS.some(pattern => pattern.test(url));
 }
 
-// 1. INSTALL EVENT - Pre-cache core files
+// 1. INSTALL EVENT - Pre-cache every core file reliably (one failure never breaks the rest)
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      console.log('[ServiceWorker] Pre-caching core offline assets...');
-      
-      // Cache local core assets
-      try {
-        await cache.addAll(CORE_ASSETS);
-      } catch (err) {
-        console.warn('[ServiceWorker] Core asset caching note:', err);
-        // Cache individually to avoid one failure killing all
-        for (const asset of CORE_ASSETS) {
-          try { await cache.add(asset); } catch(e) {}
-        }
-      }
-
-      // Try caching CDN assets gracefully
+      console.log('[ServiceWorker] Pre-caching core offline assets (v8.4.3)...');
+      await Promise.allSettled(
+        CORE_ASSETS.map(async (assetUrl) => {
+          try {
+            const res = await fetch(assetUrl, { cache: 'reload' });
+            if (res && res.ok) {
+              await cache.put(assetUrl, res.clone());
+            }
+          } catch (e) {
+            try { await cache.add(assetUrl); } catch (_) {}
+          }
+        })
+      );
       for (const url of CDN_ASSETS) {
         try {
           const res = await fetch(url, { mode: 'cors' });
-          if (res && res.ok) {
-            await cache.put(url, res);
-          }
-        } catch (e) {
-          console.warn('[ServiceWorker] CDN cache skipped for:', url);
-        }
+          if (res && res.ok) await cache.put(url, res);
+        } catch (e) {}
       }
     })
   );
@@ -176,9 +173,9 @@ self.addEventListener('fetch', (event) => {
         if (req.mode === 'navigate') {
           const isParent = url.includes('/parent');
           if (isParent) {
-            return (await caches.match('/parent')) || (await caches.match('./parent-portal.html'));
+            return (await caches.match('/parent')) || (await caches.match('/parent-portal.html')) || (await caches.match('/app'));
           }
-          return (await caches.match('/app')) || (await caches.match('./index.html'));
+          return (await caches.match('/app')) || (await caches.match('/index.html')) || (await caches.match('/'));
         }
         return new Response('', { status: 503, statusText: 'Offline' });
       });

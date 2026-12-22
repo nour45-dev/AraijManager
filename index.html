@@ -3923,10 +3923,10 @@
 
   <!-- PWA & OFFLINE ENGINE SCRIPT -->
   <script>
-    // 1. Service Worker Registration & Seamless Background Update (NO forced mid-session reload!)
+    // 1. Immediate Service Worker Registration (does NOT wait for window.load so offline mode activates on first second!)
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=20261211_v820')
+      (function registerAraijSW() {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
           .then(function(reg) {
             console.log('[PWA] Service Worker registered successfully! Scope:', reg.scope);
             try { reg.update(); } catch(e) {}
@@ -3934,7 +3934,7 @@
           .catch(function(err) {
             console.warn('[PWA] Service Worker registration note:', err);
           });
-      });
+      })();
     }
 
     // 2. PWA Install Prompt Handler

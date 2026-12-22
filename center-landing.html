@@ -837,6 +837,9 @@
       const msg = `السلام عليكم م. نور الدين،\nأرغب في طلب نسخة خاصة من نظام إدارة السناتر (Araij Manager Pro):\n- اسم السنتر: ${name}\n- المنطقة/المحافظة: ${city}\n- عدد الطلاب: ${size}\n- الباقة المطلوبة: ${plan}`;
       window.open(`https://wa.me/201002169889?text=${encodeURIComponent(msg)}`, '_blank');
     });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function(){});
+    }
   </script>
 </body>
 </html>
